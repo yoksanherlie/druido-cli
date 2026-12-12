@@ -40,16 +40,9 @@ func newProvidersCmd(app *App) *cobra.Command {
 				if p.Routing != nil {
 					breaker = string(p.Routing.State)
 				}
-				tmpl := p.Capabilities.DefaultTemplate
-				if tmpl == "" {
-					tmpl = "-"
-				}
-				regions := "-"
-				if len(p.Regions) > 0 {
-					regions = strings.Join(p.Regions, ",")
-				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%t\t%s\t%s\n",
-					p.Name, p.Health, breaker, p.Capabilities.EgressNone, tmpl, regions)
+					p.Name, p.Health, breaker, p.Capabilities.EgressNone,
+					dashEmpty(p.Capabilities.DefaultTemplate), dashEmpty(strings.Join(p.Regions, ",")))
 			}
 			if err := tw.Flush(); err != nil {
 				return err

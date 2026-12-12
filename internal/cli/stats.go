@@ -38,19 +38,11 @@ func newStatsCmd(app *App) *cobra.Command {
 				opts.Until = &t
 			}
 			if cmd.Flags().Changed("group-by") {
-				var dims []client.GroupByDimension
+				dims := []client.GroupByDimension{}
 				if strings.TrimSpace(groupByStr) != "" {
 					for _, raw := range strings.Split(groupByStr, ",") {
-						d := client.GroupByDimension(strings.TrimSpace(raw))
-						switch d {
-						case client.GroupByProvider, client.GroupByRegion, client.GroupByWorkloadType, client.GroupByLabel:
-							dims = append(dims, d)
-						default:
-							return fmt.Errorf("invalid --group-by dimension %q: must be provider, region, workload_type, or label", raw)
-						}
+						dims = append(dims, client.GroupByDimension(strings.TrimSpace(raw)))
 					}
-				} else {
-					dims = []client.GroupByDimension{}
 				}
 				opts.GroupBy = &dims
 			}
@@ -94,11 +86,13 @@ func newStatsCmd(app *App) *cobra.Command {
 				tw := newTabWriter(app.Streams.Out)
 				fmt.Fprintln(tw, "PROVIDER\tWORKLOAD\tSANDBOXES\tEXECS\tTOTAL_USD\tUSD_PER_EXEC")
 				for _, cost := range report.Cost {
-					total := cost.TotalCostUSD
-					fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%s\n",
+					perExec := "-"
+					if cost.CostPerSuccessfulExecUSD != nil {
+						perExec = fmt.Sprintf("$%.6f", *cost.CostPerSuccessfulExecUSD)
+					}
+					fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t$%.6f\t%s\n",
 						dashEmpty(cost.Provider), dashEmpty(cost.WorkloadType),
-						cost.Sandboxes, cost.SuccessfulExecs,
-						formatCost(&total), formatCost(cost.CostPerSuccessfulExecUSD))
+						cost.Sandboxes, cost.SuccessfulExecs, cost.TotalCostUSD, perExec)
 				}
 				if err := tw.Flush(); err != nil {
 					return err
@@ -125,11 +119,4 @@ func newStatsCmd(app *App) *cobra.Command {
 	cmd.Flags().StringVar(&untilStr, "until", "", "End of window: RFC 3339 or relative duration")
 	cmd.Flags().StringVar(&groupByStr, "group-by", "", "Comma-separated dimensions (provider,region,workload_type,label); empty \"\" for single overall group")
 	return cmd
-}
-
-func dashEmpty(s string) string {
-	if s == "" {
-		return "-"
-	}
-	return s
 }

@@ -35,20 +35,11 @@ func DefaultIOStreams() IOStreams {
 
 // ExitError signals a specific process exit code (e.g. forwarding a remote command's exit code).
 type ExitError struct {
-	Code   int
-	Err    error
-	Silent bool
+	Code int
 }
 
 func (e *ExitError) Error() string {
-	if e.Err != nil {
-		return e.Err.Error()
-	}
 	return fmt.Sprintf("exit status %d", e.Code)
-}
-
-func (e *ExitError) Unwrap() error {
-	return e.Err
 }
 
 // App holds shared persistent flags, I/O streams, and client wiring.
@@ -65,18 +56,12 @@ type App struct {
 }
 
 func (a *App) resolveConfig() (config.Resolved, error) {
-	hasTimeout := false
-	if a.rootCmd != nil {
-		if f := a.rootCmd.PersistentFlags().Lookup("request-timeout"); f != nil && f.Changed {
-			hasTimeout = true
-		}
-	}
 	return config.Resolve(config.Overrides{
 		ConfigPath:        a.flagConfig,
 		APIKey:            a.flagAPIKey,
 		BaseURL:           a.flagBaseURL,
 		RequestTimeout:    a.flagRequestTimeout,
-		HasRequestTimeout: hasTimeout,
+		HasRequestTimeout: a.rootCmd.PersistentFlags().Changed("request-timeout"),
 	})
 }
 
@@ -160,9 +145,6 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 
 	var exitErr *ExitError
 	if errors.As(err, &exitErr) {
-		if !exitErr.Silent && exitErr.Err != nil {
-			renderError(cmd, streams.ErrOut, exitErr.Err)
-		}
 		return exitErr.Code
 	}
 

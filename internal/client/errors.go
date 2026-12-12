@@ -2,9 +2,7 @@ package client
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 )
 
@@ -76,16 +74,6 @@ func (e *APIError) Error() string {
 
 func (e *APIError) Unwrap() error {
 	return e.Err
-}
-
-// IsSandboxNotFound reports whether err is a 404 sandbox_not_found error.
-func IsSandboxNotFound(err error) bool {
-	var apiErr *APIError
-	if !errors.As(err, &apiErr) {
-		return false
-	}
-	return apiErr.Code == string(CodeSandboxNotFound) ||
-		(apiErr.StatusCode == http.StatusNotFound && apiErr.Code == "")
 }
 
 func errorFromBody(statusCode int, statusText, requestID string, body []byte) *APIError {

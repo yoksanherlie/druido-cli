@@ -145,7 +145,6 @@ func TestCLIAuthSandboxRunFilesProvidersStats(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 				_, _ = io.WriteString(w, "event: stdout\ndata: {\"data\":\"stream-ok\\n\"}\n\n")
 				_, _ = io.WriteString(w, "event: stderr\ndata: {\"data\":\"warn\\n\"}\n\n")
-				_ = json.NewEncoder(io.Discard)
 				if exitCode == 7 {
 					_, _ = io.WriteString(w, "event: exit\ndata: {\"exit_code\":7,\"duration_ms\":9.0}\n\n")
 				} else {

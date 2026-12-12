@@ -1,12 +1,31 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/yoksanherlie/druido-cli/internal/client"
 )
+
+// runExec executes opts against sandboxID (streaming SSE unless noStream or --json),
+// writes collected output in --no-stream mode, and returns the ExecResult.
+func (a *App) runExec(ctx context.Context, c *client.Client, sandboxID string, opts client.ExecOptions, noStream bool) (client.ExecResult, error) {
+	if noStream || a.flagJSON {
+		res, err := c.Exec(ctx, sandboxID, opts)
+		if err != nil {
+			return client.ExecResult{}, err
+		}
+		if !a.flagJSON {
+			fmt.Fprint(a.Streams.Out, res.Stdout)
+			fmt.Fprint(a.Streams.ErrOut, res.Stderr)
+		}
+		return res, nil
+	}
+	return c.ExecStream(ctx, sandboxID, opts, a.Streams.Out, a.Streams.ErrOut)
+}
 
 func newExecCmd(app *App) *cobra.Command {
 	var (
@@ -23,59 +42,37 @@ func newExecCmd(app *App) *cobra.Command {
 		Short: "Run a command inside a sandbox (streams output live by default)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			sandboxID := args[0]
-			commandStr := joinCommandArgs(args[1:])
-
 			envMap, err := parseKeyValuePairs(envFlags, "--env")
 			if err != nil {
 				return err
 			}
-
 			var timeoutPtr *float64
 			if cmd.Flags().Changed("timeout") {
 				v := timeout
 				timeoutPtr = &v
 			}
-
 			c, _, err := app.client()
 			if err != nil {
 				return err
 			}
-
-			opts := client.ExecOptions{
-				Cmd:     commandStr,
+			res, err := app.runExec(cmd.Context(), c, args[0], client.ExecOptions{
+				Cmd:     strings.Join(args[1:], " "),
 				Shell:   client.CommandShell(shell),
 				Env:     envMap,
 				Cwd:     cwd,
 				Timeout: timeoutPtr,
 				Label:   label,
-			}
-
-			var res client.ExecResult
-			if noStream || app.flagJSON {
-				res, err = c.Exec(cmd.Context(), sandboxID, opts)
-			} else {
-				res, err = c.ExecStream(cmd.Context(), sandboxID, opts, app.Streams.Out, app.Streams.ErrOut)
-			}
+			}, noStream)
 			if err != nil {
 				return err
 			}
-
 			if app.flagJSON {
 				if err := app.writeJSON(res); err != nil {
 					return err
 				}
-			} else if noStream {
-				if res.Stdout != "" {
-					fmt.Fprint(app.Streams.Out, res.Stdout)
-				}
-				if res.Stderr != "" {
-					fmt.Fprint(app.Streams.ErrOut, res.Stderr)
-				}
 			}
-
 			if res.ExitCode != 0 {
-				return &ExitError{Code: res.ExitCode, Silent: true}
+				return &ExitError{Code: res.ExitCode}
 			}
 			return nil
 		},

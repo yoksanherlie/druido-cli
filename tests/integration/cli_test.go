@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +70,7 @@ func setupTarget(t *testing.T) testTarget {
 	}
 
 	port := freePort(t)
-	addr := "127.0.0.1:" + itoa(port)
+	addr := "127.0.0.1:" + strconv.Itoa(port)
 	baseURL := "http://" + addr
 
 	var srvLogs bytes.Buffer
@@ -114,20 +115,6 @@ func setupTarget(t *testing.T) testTarget {
 	}
 	t.Fatalf("druido server did not become healthy at %s:\n%s", baseURL, srvLogs.String())
 	return testTarget{}
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var digits [20]byte
-	i := len(digits)
-	for n > 0 {
-		i--
-		digits[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(digits[i:])
 }
 
 func (tgt testTarget) run(t *testing.T, stdin string, args ...string) (int, string, string) {

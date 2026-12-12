@@ -43,19 +43,15 @@ func (f *createFlags) register(cmd *cobra.Command) {
 }
 
 func (f *createFlags) buildRequest(cmd *cobra.Command) (client.CreateSandboxRequest, error) {
-	var req client.CreateSandboxRequest
-	req.Template = f.template
+	req := client.CreateSandboxRequest{
+		Template:     f.template,
+		WorkloadType: f.workloadType,
+	}
 	if cmd.Flags().Changed("cpu") {
-		if f.cpu < 1 {
-			return req, fmt.Errorf("--cpu must be >= 1")
-		}
 		v := f.cpu
 		req.CPU = &v
 	}
 	if cmd.Flags().Changed("memory-mb") {
-		if f.memoryMB < 128 {
-			return req, fmt.Errorf("--memory-mb must be >= 128")
-		}
 		v := f.memoryMB
 		req.MemoryMB = &v
 	}
@@ -66,52 +62,24 @@ func (f *createFlags) buildRequest(cmd *cobra.Command) (client.CreateSandboxRequ
 		}
 		req.TimeoutS = &ts
 	}
-	envMap, err := parseKeyValuePairs(f.env, "--env")
-	if err != nil {
+	var err error
+	if req.Env, err = parseKeyValuePairs(f.env, "--env"); err != nil {
 		return req, err
 	}
-	req.Env = envMap
-
-	metaMap, err := parseKeyValuePairs(f.meta, "--meta")
-	if err != nil {
+	if req.Metadata, err = parseKeyValuePairs(f.meta, "--meta"); err != nil {
 		return req, err
 	}
-	req.Metadata = metaMap
-	req.WorkloadType = f.workloadType
-
 	if f.strategy != "" || len(f.providers) > 0 || f.region != "" || f.sizeFit != "" {
-		r := &client.RoutingOptions{
+		req.Routing = &client.RoutingOptions{
+			Strategy:  client.RoutingStrategy(f.strategy),
 			Providers: f.providers,
 			Region:    f.region,
+			SizeFit:   client.SizeFit(f.sizeFit),
 		}
-		if f.strategy != "" {
-			switch client.RoutingStrategy(f.strategy) {
-			case client.StrategyPriority, client.StrategyCheapest, client.StrategyFastest, client.StrategyReliable:
-				r.Strategy = client.RoutingStrategy(f.strategy)
-			default:
-				return req, fmt.Errorf("invalid --strategy %q: must be priority, cheapest, fastest, or reliable", f.strategy)
-			}
-		}
-		if f.sizeFit != "" {
-			switch client.SizeFit(f.sizeFit) {
-			case client.SizeFitDemote, client.SizeFitStrict, client.SizeFitOff:
-				r.SizeFit = client.SizeFit(f.sizeFit)
-			default:
-				return req, fmt.Errorf("invalid --size-fit %q: must be demote, strict, or off", f.sizeFit)
-			}
-		}
-		req.Routing = r
 	}
-
 	if f.egress != "" {
-		switch client.NetworkEgress(f.egress) {
-		case client.EgressAllow, client.EgressNone:
-			req.Network = &client.NetworkOptions{Egress: client.NetworkEgress(f.egress)}
-		default:
-			return req, fmt.Errorf("invalid --egress %q: must be allow or none", f.egress)
-		}
+		req.Network = &client.NetworkOptions{Egress: client.NetworkEgress(f.egress)}
 	}
-
 	return req, nil
 }
 
@@ -192,21 +160,12 @@ func newSandboxListCmd(app *App) *cobra.Command {
 		Aliases: []string{"ls"},
 		Short:   "List sandboxes",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			var st client.SandboxState
-			if state != "" {
-				switch client.SandboxState(state) {
-				case client.StateRunning, client.StateStopped, client.StateEnded:
-					st = client.SandboxState(state)
-				default:
-					return fmt.Errorf("invalid --state %q: must be running, stopped, or ended", state)
-				}
-			}
 			c, _, err := app.client()
 			if err != nil {
 				return err
 			}
 			items, err := c.ListSandboxes(cmd.Context(), client.ListSandboxesOptions{
-				State:    st,
+				State:    client.SandboxState(state),
 				Provider: provider,
 				Limit:    limit,
 			})
@@ -233,9 +192,15 @@ func newSandboxListCmd(app *App) *cobra.Command {
 			tw := newTabWriter(app.Streams.Out)
 			fmt.Fprintln(tw, "ID\tSTATE\tPROVIDER\tTEMPLATE\tSIZE\tEGRESS\tEXPIRES")
 			for _, sb := range items {
-				exp := formatExpiry(sb.ExpiresAt, now)
+				exp := "-"
 				if sb.State == client.StateEnded && sb.EndReason != "" {
 					exp = string(sb.EndReason)
+				} else if !sb.ExpiresAt.IsZero() {
+					if d := sb.ExpiresAt.Sub(now); d <= 0 {
+						exp = "expired"
+					} else {
+						exp = d.Round(time.Second).String()
+					}
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%dvCPU/%dMB\t%s\t%s\n",
 					sb.ID, sb.State, sb.Provider, sb.Template, sb.CPU, sb.MemoryMB, sb.Network.Egress, exp)
@@ -287,7 +252,7 @@ func newSandboxGetCmd(app *App) *cobra.Command {
 				fmt.Fprintf(tw, "Ended:\t%s (%s)\n", sb.EndedAt.UTC().Format(time.RFC3339), sb.EndReason)
 			}
 			if sb.EstCostUSD != nil {
-				fmt.Fprintf(tw, "Est. Cost:\t%s\n", formatCost(sb.EstCostUSD))
+				fmt.Fprintf(tw, "Est. Cost:\t$%.6f\n", *sb.EstCostUSD)
 			}
 			if len(sb.Metadata) > 0 {
 				parts := make([]string, 0, len(sb.Metadata))

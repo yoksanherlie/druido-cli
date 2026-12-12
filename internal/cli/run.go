@@ -2,7 +2,7 @@ package cli
 
 import (
 	"context"
-	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -40,8 +40,6 @@ func newRunCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-
-			// Always delete the ephemeral sandbox, even if ctx is canceled by Ctrl-C.
 			defer func() {
 				cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(cmd.Context()), 10*time.Second)
 				defer cancel()
@@ -53,21 +51,13 @@ func newRunCmd(app *App) *cobra.Command {
 				v := execTimeout
 				execTimeoutPtr = &v
 			}
-
-			execOpts := client.ExecOptions{
-				Cmd:     joinCommandArgs(args),
+			res, err := app.runExec(cmd.Context(), c, created.ID, client.ExecOptions{
+				Cmd:     strings.Join(args, " "),
 				Shell:   client.CommandShell(shell),
 				Cwd:     cwd,
 				Timeout: execTimeoutPtr,
 				Label:   label,
-			}
-
-			var res client.ExecResult
-			if noStream || app.flagJSON {
-				res, err = c.Exec(cmd.Context(), created.ID, execOpts)
-			} else {
-				res, err = c.ExecStream(cmd.Context(), created.ID, execOpts, app.Streams.Out, app.Streams.ErrOut)
-			}
+			}, noStream)
 			if err != nil {
 				return err
 			}
@@ -81,17 +71,9 @@ func newRunCmd(app *App) *cobra.Command {
 				}); err != nil {
 					return err
 				}
-			} else if noStream {
-				if res.Stdout != "" {
-					fmt.Fprint(app.Streams.Out, res.Stdout)
-				}
-				if res.Stderr != "" {
-					fmt.Fprint(app.Streams.ErrOut, res.Stderr)
-				}
 			}
-
 			if res.ExitCode != 0 {
-				return &ExitError{Code: res.ExitCode, Silent: true}
+				return &ExitError{Code: res.ExitCode}
 			}
 			return nil
 		},
