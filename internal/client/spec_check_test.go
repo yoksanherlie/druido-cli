@@ -129,6 +129,9 @@ func TestOpenAPIEnumsMatchGoConstants(t *testing.T) {
 	assertStringSetEqual(t, "GroupByDimension", AllGroupByDimensions, schemas["StatsReport"].Properties["group_by"].Items.Enum)
 	assertStringSetEqual(t, "ProviderHealth", AllProviderHealths, schemas["ProviderInfo"].Properties["health"].Enum)
 	assertStringSetEqual(t, "BreakerState", AllBreakerStates, schemas["RouteHealth"].Properties["state"].Enum)
+	assertStringSetEqual(t, "VolumeState", AllVolumeStates, schemas["VolumeState"].Enum)
+	assertStringSetEqual(t, "MountMode", AllMountModes, schemas["MountMode"].Enum)
+	assertStringSetEqual(t, "CredentialSource", AllCredentialSources, schemas["Volume"].Properties["credential_source"].Enum)
 }
 
 func TestOpenAPIObjectSchemasMatchGoStructs(t *testing.T) {
@@ -141,6 +144,14 @@ func TestOpenAPIObjectSchemasMatchGoStructs(t *testing.T) {
 		{"Sandbox", reflect.TypeOf(Sandbox{})},
 		{"CreateSandboxRequest", reflect.TypeOf(CreateSandboxRequest{})},
 		{"CreateSandboxResponse", reflect.TypeOf(CreateSandboxResponse{})},
+		{"PortabilityPolicy", reflect.TypeOf(PortabilityPolicy{})},
+		{"RecoveryDetails", reflect.TypeOf(RecoveryDetails{})},
+		{"MountRequest", reflect.TypeOf(MountRequest{})},
+		{"SandboxMount", reflect.TypeOf(SandboxMount{})},
+		{"MigrateSandboxRequest", reflect.TypeOf(MigrateSandboxRequest{})},
+		{"MigrateSandboxResponse", reflect.TypeOf(MigrateSandboxResponse{})},
+		{"RecoverSandboxRequest", reflect.TypeOf(RecoverSandboxRequest{})},
+		{"RecoverSandboxResponse", reflect.TypeOf(RecoverSandboxResponse{})},
 		{"RoutingOptions", reflect.TypeOf(RoutingOptions{})},
 		{"RoutingSummary", reflect.TypeOf(RoutingSummary{})},
 		{"Candidate", reflect.TypeOf(Candidate{})},
@@ -149,6 +160,9 @@ func TestOpenAPIObjectSchemasMatchGoStructs(t *testing.T) {
 		{"CandidateSizing", reflect.TypeOf(CandidateSizing{})},
 		{"ExecRequest", reflect.TypeOf(ExecRequest{})},
 		{"ExecResult", reflect.TypeOf(ExecResult{})},
+		{"ExecMigratedEvent", reflect.TypeOf(ExecMigratedEvent{})},
+		{"ExecRetryEvent", reflect.TypeOf(ExecRetryEvent{})},
+		{"ExecExitEvent", reflect.TypeOf(ExecExitEvent{})},
 		{"Capabilities", reflect.TypeOf(Capabilities{})},
 		{"LatencySummary", reflect.TypeOf(LatencySummary{})},
 		{"ProviderOpStats", reflect.TypeOf(ProviderOpStats{})},
@@ -160,6 +174,11 @@ func TestOpenAPIObjectSchemasMatchGoStructs(t *testing.T) {
 		{"ColdWarmStats", reflect.TypeOf(ColdWarmStats{})},
 		{"StrategyStats", reflect.TypeOf(StrategyStats{})},
 		{"StatsReport", reflect.TypeOf(StatsReport{})},
+		{"Volume", reflect.TypeOf(Volume{})},
+		{"CreateVolumeRequest", reflect.TypeOf(CreateVolumeRequest{})},
+		{"VolumeCheckpoint", reflect.TypeOf(VolumeCheckpoint{})},
+		{"CreateCheckpointRequest", reflect.TypeOf(CreateCheckpointRequest{})},
+		{"VolumeFileEntry", reflect.TypeOf(VolumeFileEntry{})},
 	}
 
 	for _, tc := range cases {

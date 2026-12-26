@@ -121,6 +121,7 @@ func NewRootCmd(streams IOStreams) *cobra.Command {
 	cmd.AddCommand(
 		newAuthCmd(app),
 		newSandboxCmd(app),
+		newVolumeCmd(app),
 		newExecCmd(app),
 		newRunCmd(app),
 		newFilesCmd(app),
@@ -153,11 +154,12 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 }
 
 func renderError(cmd *cobra.Command, w io.Writer, err error) {
+	var apiErr *client.APIError
+	hasAPI := errors.As(err, &apiErr)
 	jsonMode, _ := cmd.Flags().GetBool("json")
 	if jsonMode {
-		var apiErr *client.APIError
 		payload := map[string]any{"error": map[string]any{"message": err.Error()}}
-		if errors.As(err, &apiErr) {
+		if hasAPI {
 			payload = map[string]any{"error": apiErr}
 		}
 		enc := json.NewEncoder(w)
@@ -166,4 +168,18 @@ func renderError(cmd *cobra.Command, w io.Writer, err error) {
 		return
 	}
 	fmt.Fprintf(w, "Error: %v\n", err)
+	if hasAPI && apiErr.Recovery != nil {
+		if apiErr.Recovery.PartialStdout != "" {
+			fmt.Fprintf(w, "Partial stdout:\n%s", apiErr.Recovery.PartialStdout)
+			if apiErr.Recovery.PartialStdout[len(apiErr.Recovery.PartialStdout)-1] != '\n' {
+				fmt.Fprintln(w)
+			}
+		}
+		if apiErr.Recovery.PartialStderr != "" {
+			fmt.Fprintf(w, "Partial stderr:\n%s", apiErr.Recovery.PartialStderr)
+			if apiErr.Recovery.PartialStderr[len(apiErr.Recovery.PartialStderr)-1] != '\n' {
+				fmt.Fprintln(w)
+			}
+		}
+	}
 }
