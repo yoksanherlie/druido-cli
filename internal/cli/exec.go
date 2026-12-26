@@ -19,22 +19,41 @@ func (a *App) runExec(ctx context.Context, c *client.Client, sandboxID string, o
 			return client.ExecResult{}, err
 		}
 		if !a.flagJSON {
+			if res.Recovered {
+				fmt.Fprintf(a.Streams.ErrOut, "[druido] sandbox recovered on %s (generation %d)\n", res.Provider, res.ComputeGeneration)
+			}
 			fmt.Fprint(a.Streams.Out, res.Stdout)
 			fmt.Fprint(a.Streams.ErrOut, res.Stderr)
 		}
 		return res, nil
 	}
-	return c.ExecStream(ctx, sandboxID, opts, a.Streams.Out, a.Streams.ErrOut)
+	opts.OnMigrated = func(ev client.ExecMigratedEvent) {
+		fmt.Fprintf(a.Streams.ErrOut, "[druido] sandbox migrated: %s -> %s (generation %d)\n",
+			ev.PreviousProvider, ev.Provider, ev.ComputeGeneration)
+	}
+	opts.OnRetry = func(ev client.ExecRetryEvent) {
+		fmt.Fprintf(a.Streams.ErrOut, "[druido] retrying idempotent exec: %s -> %s (generation %d, reason=%s, checkpoint_restored=%t)\n",
+			ev.PreviousProvider, ev.Provider, ev.ComputeGeneration, ev.Reason, ev.CheckpointRestored)
+	}
+	res, err := c.ExecStream(ctx, sandboxID, opts, a.Streams.Out, a.Streams.ErrOut)
+	if err != nil {
+		return client.ExecResult{}, err
+	}
+	if res.Recovered {
+		fmt.Fprintf(a.Streams.ErrOut, "[druido] sandbox recovered on %s (generation %d)\n", res.Provider, res.ComputeGeneration)
+	}
+	return res, nil
 }
 
 func newExecCmd(app *App) *cobra.Command {
 	var (
-		shell    string
-		cwd      string
-		envFlags []string
-		timeout  float64
-		label    string
-		noStream bool
+		shell      string
+		cwd        string
+		envFlags   []string
+		timeout    float64
+		label      string
+		noStream   bool
+		idempotent bool
 	)
 
 	cmd := &cobra.Command{
@@ -56,12 +75,13 @@ func newExecCmd(app *App) *cobra.Command {
 				return err
 			}
 			res, err := app.runExec(cmd.Context(), c, args[0], client.ExecOptions{
-				Cmd:     strings.Join(args[1:], " "),
-				Shell:   client.CommandShell(shell),
-				Env:     envMap,
-				Cwd:     cwd,
-				Timeout: timeoutPtr,
-				Label:   label,
+				Cmd:        strings.Join(args[1:], " "),
+				Shell:      client.CommandShell(shell),
+				Env:        envMap,
+				Cwd:        cwd,
+				Timeout:    timeoutPtr,
+				Label:      label,
+				Idempotent: idempotent,
 			}, noStream)
 			if err != nil {
 				return err
@@ -85,6 +105,7 @@ func newExecCmd(app *App) *cobra.Command {
 	fs.Float64Var(&timeout, "timeout", client.DefaultCommandTimeout, "Command timeout in seconds (0 = no limit, up to 24h)")
 	fs.StringVar(&label, "label", "", "Operation label for grouping stats")
 	fs.BoolVar(&noStream, "no-stream", false, "Collect full output via JSON instead of streaming SSE")
+	fs.BoolVar(&idempotent, "idempotent", false, "Allow rollback to pre-exec checkpoint and replay if compute dies mid-exec")
 
 	return cmd
 }

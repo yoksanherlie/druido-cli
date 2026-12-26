@@ -3,7 +3,7 @@
 Official developer CLI (`druido`) for **Druido** — create and manage isolated code-execution sandboxes routed across Docker, E2B, Daytona, and more directly from your terminal.
 
 - Single static binary (Linux, macOS, Windows — `amd64` / `arm64`)
-- Full Druido HTTP v1 API coverage: `auth`, `sandbox` (`sbx`), `exec`, `run`, `files` (`fs`), `providers`, `stats`, `health`
+- Full Druido HTTP v1 API coverage: `auth`, `sandbox` (`sbx`), `volume` (`vol`), `exec`, `run`, `files` (`fs`), `providers`, `stats`, `health`
 - Live SSE output streaming with `Ctrl-C` cleanup and exit-code forwarding
 - Script- & AI-agent-friendly `--json` and `-q/--quiet` output modes
 
@@ -36,6 +36,7 @@ Credentials are saved to `~/.config/druido/config.yaml` with `0600` permissions.
 ```sh
 druido run -- python3 -c "print(6 * 7)"
 druido run --strategy cheapest --egress none --timeout 120 -- sh -c "uname -a"
+druido run --volume vol_abc:/workspace --auto-failover -- sh -c "ls -la /workspace"
 ```
 
 `druido run` creates a sandbox, streams `stdout`/`stderr` live, guarantees best-effort sandbox deletion on completion or `Ctrl-C`, and exits with the remote command's exit code.
@@ -64,7 +65,38 @@ druido sandbox ls --state running
 druido sandbox rm "$SBX"
 ```
 
-### 4. Inspect providers & analytics
+### 4. Persistent volumes & portable sandboxes
+
+```sh
+# Create a durable volume and capture its ID
+VOL=$(druido volume create --name project-data --backend archil --region aws-us-east-1 -q)
+
+# Attach the volume to a portable sandbox with auto-failover
+SBX=$(druido sandbox create \
+  --volume "$VOL:/workspace:rw_exclusive" \
+  --auto-failover --sync-after-exec --checkpoint-before-exec --max-failovers 3 -q)
+
+# Allow checkpoint rollback + replay on compute loss mid-exec
+druido exec "$SBX" --idempotent -- pytest
+
+# Live-migrate to another provider or explicitly recover a stopped/lost sandbox
+druido sandbox migrate "$SBX" --strategy cheapest
+druido sandbox recover "$SBX" --timeout 600 --restore-checkpoint pre-deploy
+
+# Manage volume sync, checkpoints, forks, direct files, and cleanup
+druido volume sync "$VOL"
+druido volume checkpoint create "$VOL" pre-deploy
+druido volume checkpoint ls "$VOL"
+druido volume fork "$VOL" --checkpoint pre-deploy --name project-fork
+druido volume files ls "$VOL"
+druido volume files write "$VOL" README.md -f ./README.md
+druido volume files read "$VOL" README.md
+druido volume ls
+druido volume get "$VOL"
+druido volume rm "$VOL" --force
+```
+
+### 5. Inspect providers & analytics
 
 ```sh
 druido providers --window 3600

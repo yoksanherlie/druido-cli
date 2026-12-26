@@ -244,6 +244,21 @@ func sandboxPath(id string) string {
 	return "/v1/sandboxes/" + url.PathEscape(id)
 }
 
+func volumePath(id string) string {
+	return "/v1/volumes/" + url.PathEscape(id)
+}
+
+func ignoreNotFound(err error, code ServerErrorCode) error {
+	if err == nil {
+		return nil
+	}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && (apiErr.Code == string(code) || (apiErr.StatusCode == http.StatusNotFound && apiErr.Code == "")) {
+		return nil
+	}
+	return err
+}
+
 func (c *Client) Health(ctx context.Context) (HealthStatus, error) {
 	var out HealthStatus
 	err := c.doJSON(ctx, requestSpec{
@@ -344,23 +359,49 @@ func (c *Client) DeleteSandbox(ctx context.Context, id string, missingOK bool) e
 		path:        sandboxPath(id),
 		includeAuth: true,
 	}, nil)
-	if err != nil && missingOK {
-		var apiErr *APIError
-		if errors.As(err, &apiErr) && (apiErr.Code == string(CodeSandboxNotFound) || (apiErr.StatusCode == http.StatusNotFound && apiErr.Code == "")) {
-			return nil
-		}
+	if missingOK {
+		return ignoreNotFound(err, CodeSandboxNotFound)
 	}
 	return err
 }
 
+func (c *Client) MigrateSandbox(ctx context.Context, id string, req MigrateSandboxRequest) (MigrateSandboxResponse, error) {
+	var out MigrateSandboxResponse
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodPost,
+		path:        sandboxPath(id) + "/migrate",
+		jsonBody:    req,
+		timeout:     c.createTimeout,
+		noTimeout:   c.createTimeout <= 0,
+		includeAuth: true,
+	}, &out)
+	return out, err
+}
+
+func (c *Client) RecoverSandbox(ctx context.Context, id string, req RecoverSandboxRequest) (RecoverSandboxResponse, error) {
+	var out RecoverSandboxResponse
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodPost,
+		path:        sandboxPath(id) + "/recover",
+		jsonBody:    req,
+		timeout:     c.createTimeout,
+		noTimeout:   c.createTimeout <= 0,
+		includeAuth: true,
+	}, &out)
+	return out, err
+}
+
 // ExecOptions configures command execution.
 type ExecOptions struct {
-	Cmd     string
-	Shell   CommandShell
-	Env     map[string]string
-	Cwd     string
-	Timeout *float64 // seconds; nil = 60s default, 0 = no limit (24h)
-	Label   string
+	Cmd        string
+	Shell      CommandShell
+	Env        map[string]string
+	Cwd        string
+	Timeout    *float64 // seconds; nil = 60s default, 0 = no limit (24h)
+	Label      string
+	Idempotent bool
+	OnMigrated func(ExecMigratedEvent)
+	OnRetry    func(ExecRetryEvent)
 }
 
 func (c *Client) prepareExecRequest(opts ExecOptions) (ExecRequest, time.Duration, bool, error) {
@@ -377,12 +418,13 @@ func (c *Client) prepareExecRequest(opts ExecOptions) (ExecRequest, time.Duratio
 		return ExecRequest{}, 0, false, err
 	}
 	req := ExecRequest{
-		Cmd:       opts.Cmd,
-		Shell:     shell,
-		Env:       opts.Env,
-		Cwd:       opts.Cwd,
-		TimeoutMS: &ms,
-		Label:     opts.Label,
+		Cmd:        opts.Cmd,
+		Shell:      shell,
+		Env:        opts.Env,
+		Cwd:        opts.Cwd,
+		TimeoutMS:  &ms,
+		Label:      opts.Label,
+		Idempotent: opts.Idempotent,
 	}
 	if timeoutSec == 0 || c.requestTimeout <= 0 {
 		return req, 0, true, nil
@@ -483,10 +525,37 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 						return nil, err
 					}
 				}
+			case "migrated":
+				var p ExecMigratedEvent
+				if err := json.Unmarshal([]byte(ev.Data), &p); err != nil || p.Provider == "" || p.ComputeGeneration <= 0 {
+					return nil, &APIError{
+						Code:      "stream_error",
+						Message:   "malformed migrated event from server",
+						RequestID: requestID,
+					}
+				}
+				if opts.OnMigrated != nil {
+					opts.OnMigrated(p)
+				}
+			case "retry":
+				var p ExecRetryEvent
+				if err := json.Unmarshal([]byte(ev.Data), &p); err != nil || p.Provider == "" || p.ComputeGeneration <= 0 {
+					return nil, &APIError{
+						Code:      "stream_error",
+						Message:   "malformed retry event from server",
+						RequestID: requestID,
+					}
+				}
+				if opts.OnRetry != nil {
+					opts.OnRetry(p)
+				}
 			case "exit":
 				var p struct {
-					ExitCode   *int     `json:"exit_code"`
-					DurationMS *float64 `json:"duration_ms"`
+					ExitCode          *int     `json:"exit_code"`
+					DurationMS        *float64 `json:"duration_ms"`
+					Provider          string   `json:"provider"`
+					ComputeGeneration int      `json:"compute_generation"`
+					Recovered         bool     `json:"recovered"`
 				}
 				if err := json.Unmarshal([]byte(ev.Data), &p); err != nil || p.ExitCode == nil || p.DurationMS == nil {
 					return nil, &APIError{
@@ -496,10 +565,13 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 					}
 				}
 				return &ExecResult{
-					Stdout:     stdoutBuf.String(),
-					Stderr:     stderrBuf.String(),
-					ExitCode:   *p.ExitCode,
-					DurationMS: *p.DurationMS,
+					Stdout:            stdoutBuf.String(),
+					Stderr:            stderrBuf.String(),
+					ExitCode:          *p.ExitCode,
+					DurationMS:        *p.DurationMS,
+					Provider:          p.Provider,
+					ComputeGeneration: p.ComputeGeneration,
+					Recovered:         p.Recovered,
 				}, nil
 			case "error":
 				return nil, errorFromBody(0, "", requestID, []byte(ev.Data))
@@ -539,15 +611,10 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 	}
 }
 
-// ReadFile opens a sandbox file as a streaming io.ReadCloser.
-func (c *Client) ReadFile(ctx context.Context, id, remotePath, label string) (io.ReadCloser, error) {
-	q := url.Values{"path": {remotePath}}
-	if label != "" {
-		q.Set("label", label)
-	}
+func (c *Client) openFileStream(ctx context.Context, path string, q url.Values) (io.ReadCloser, error) {
 	resp, _, err := c.open(ctx, requestSpec{
 		method:      http.MethodGet,
-		path:        sandboxPath(id) + "/files",
+		path:        path,
 		query:       q,
 		accept:      "application/octet-stream",
 		noTimeout:   true, // caller controls stream lifetime via ctx
@@ -560,20 +627,158 @@ func (c *Client) ReadFile(ctx context.Context, id, remotePath, label string) (io
 	return resp.Body, nil
 }
 
+func (c *Client) putFileStream(ctx context.Context, path string, q url.Values, data io.Reader) error {
+	return c.doJSON(ctx, requestSpec{
+		method:      http.MethodPut,
+		path:        path,
+		query:       q,
+		rawBody:     data,
+		contentType: "application/octet-stream",
+		includeAuth: true,
+	}, nil)
+}
+
+// ReadFile opens a sandbox file as a streaming io.ReadCloser.
+func (c *Client) ReadFile(ctx context.Context, id, remotePath, label string) (io.ReadCloser, error) {
+	q := url.Values{"path": {remotePath}}
+	if label != "" {
+		q.Set("label", label)
+	}
+	return c.openFileStream(ctx, sandboxPath(id)+"/files", q)
+}
+
 // WriteFile uploads content to remotePath in the sandbox. Never retried.
 func (c *Client) WriteFile(ctx context.Context, id, remotePath, label string, data io.Reader) error {
 	q := url.Values{"path": {remotePath}}
 	if label != "" {
 		q.Set("label", label)
 	}
-	return c.doJSON(ctx, requestSpec{
-		method:      http.MethodPut,
-		path:        sandboxPath(id) + "/files",
+	return c.putFileStream(ctx, sandboxPath(id)+"/files", q, data)
+}
+
+func (c *Client) CreateVolume(ctx context.Context, req CreateVolumeRequest) (Volume, error) {
+	var out Volume
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodPost,
+		path:        "/v1/volumes",
+		jsonBody:    req,
+		timeout:     c.createTimeout,
+		noTimeout:   c.createTimeout <= 0,
+		includeAuth: true,
+	}, &out)
+	return out, err
+}
+
+type ListVolumesOptions struct {
+	Backend string
+	State   VolumeState
+	Limit   int
+}
+
+func (c *Client) ListVolumes(ctx context.Context, opts ListVolumesOptions) ([]Volume, error) {
+	q := url.Values{}
+	if opts.Backend != "" {
+		q.Set("backend", opts.Backend)
+	}
+	if opts.State != "" {
+		q.Set("state", string(opts.State))
+	}
+	if opts.Limit > 0 {
+		q.Set("limit", strconv.Itoa(opts.Limit))
+	}
+	var out ListVolumesResponse
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodGet,
+		path:        "/v1/volumes",
 		query:       q,
-		rawBody:     data,
-		contentType: "application/octet-stream",
+		retry:       true,
+		includeAuth: true,
+	}, &out)
+	return out.Volumes, err
+}
+
+func (c *Client) GetVolume(ctx context.Context, id string) (Volume, error) {
+	var out Volume
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodGet,
+		path:        volumePath(id),
+		retry:       true,
+		includeAuth: true,
+	}, &out)
+	return out, err
+}
+
+func (c *Client) DeleteVolume(ctx context.Context, id string, force, missingOK bool) error {
+	q := url.Values{}
+	if force {
+		q.Set("force", "true")
+	}
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodDelete,
+		path:        volumePath(id),
+		query:       q,
 		includeAuth: true,
 	}, nil)
+	if missingOK {
+		return ignoreNotFound(err, CodeVolumeNotFound)
+	}
+	return err
+}
+
+func (c *Client) SyncVolume(ctx context.Context, id string) (Volume, error) {
+	var out Volume
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodPost,
+		path:        volumePath(id) + "/sync",
+		includeAuth: true,
+	}, &out)
+	return out, err
+}
+
+func (c *Client) CreateVolumeCheckpoint(ctx context.Context, id, name string) (VolumeCheckpoint, error) {
+	var out VolumeCheckpoint
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodPost,
+		path:        volumePath(id) + "/checkpoints",
+		jsonBody:    CreateCheckpointRequest{Name: name},
+		includeAuth: true,
+	}, &out)
+	return out, err
+}
+
+func (c *Client) ListVolumeCheckpoints(ctx context.Context, id string) ([]VolumeCheckpoint, error) {
+	var out ListVolumeCheckpointsResponse
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodGet,
+		path:        volumePath(id) + "/checkpoints",
+		retry:       true,
+		includeAuth: true,
+	}, &out)
+	return out.Checkpoints, err
+}
+
+func (c *Client) ListVolumeFiles(ctx context.Context, id, dir string) ([]VolumeFileEntry, error) {
+	q := url.Values{}
+	if dir != "" {
+		q.Set("dir", dir)
+	}
+	var out ListVolumeFilesResponse
+	err := c.doJSON(ctx, requestSpec{
+		method:      http.MethodGet,
+		path:        volumePath(id) + "/files",
+		query:       q,
+		retry:       true,
+		includeAuth: true,
+	}, &out)
+	return out.Entries, err
+}
+
+func (c *Client) ReadVolumeFile(ctx context.Context, id, remotePath string) (io.ReadCloser, error) {
+	return c.openFileStream(ctx, volumePath(id)+"/files", url.Values{"path": {remotePath}})
+}
+
+func (c *Client) WriteVolumeFile(ctx context.Context, id, remotePath string, data io.Reader) error {
+	return c.putFileStream(ctx, volumePath(id)+"/files", url.Values{"path": {remotePath}}, data)
 }
 
 func (c *Client) ListProviders(ctx context.Context, windowSeconds *int) (ProvidersResponse, error) {

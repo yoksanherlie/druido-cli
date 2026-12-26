@@ -99,6 +99,7 @@ const (
 	EndReasonExpired     EndReason = "expired"
 	EndReasonUnreachable EndReason = "unreachable"
 	EndReasonLost        EndReason = "lost"
+	EndReasonMigrated    EndReason = "migrated"
 )
 
 var AllEndReasons = []EndReason{
@@ -106,6 +107,7 @@ var AllEndReasons = []EndReason{
 	EndReasonExpired,
 	EndReasonUnreachable,
 	EndReasonLost,
+	EndReasonMigrated,
 }
 
 type CommandShell string
@@ -125,13 +127,19 @@ var AllCommandShells = []CommandShell{
 type OpType string
 
 const (
-	OpCreate     OpType = "create"
-	OpExec       OpType = "exec"
-	OpReadFile   OpType = "read_file"
-	OpWriteFile  OpType = "write_file"
-	OpSetTimeout OpType = "set_timeout"
-	OpStatus     OpType = "status"
-	OpDestroy    OpType = "destroy"
+	OpCreate          OpType = "create"
+	OpExec            OpType = "exec"
+	OpReadFile        OpType = "read_file"
+	OpWriteFile       OpType = "write_file"
+	OpSetTimeout      OpType = "set_timeout"
+	OpStatus          OpType = "status"
+	OpDestroy         OpType = "destroy"
+	OpVolumeCreate    OpType = "volume_create"
+	OpVolumeDelete    OpType = "volume_delete"
+	OpVolumeMount     OpType = "volume_mount"
+	OpVolumeSync      OpType = "volume_sync"
+	OpSandboxMigrate  OpType = "sandbox_migrate"
+	OpSandboxFailover OpType = "sandbox_failover"
 )
 
 var AllOpTypes = []OpType{
@@ -142,6 +150,54 @@ var AllOpTypes = []OpType{
 	OpSetTimeout,
 	OpStatus,
 	OpDestroy,
+	OpVolumeCreate,
+	OpVolumeDelete,
+	OpVolumeMount,
+	OpVolumeSync,
+	OpSandboxMigrate,
+	OpSandboxFailover,
+}
+
+type VolumeState string
+
+const (
+	VolumeStateCreating VolumeState = "creating"
+	VolumeStateReady    VolumeState = "ready"
+	VolumeStateDeleting VolumeState = "deleting"
+	VolumeStateDeleted  VolumeState = "deleted"
+)
+
+var AllVolumeStates = []VolumeState{
+	VolumeStateCreating,
+	VolumeStateReady,
+	VolumeStateDeleting,
+	VolumeStateDeleted,
+}
+
+type MountMode string
+
+const (
+	MountModeRWExclusive MountMode = "rw_exclusive"
+	MountModeRO          MountMode = "ro"
+	MountModeRWShared    MountMode = "rw_shared"
+)
+
+var AllMountModes = []MountMode{
+	MountModeRWExclusive,
+	MountModeRO,
+	MountModeRWShared,
+}
+
+type CredentialSource string
+
+const (
+	CredentialSourceManaged CredentialSource = "managed"
+	CredentialSourceBYOK    CredentialSource = "byok"
+)
+
+var AllCredentialSources = []CredentialSource{
+	CredentialSourceManaged,
+	CredentialSourceBYOK,
 }
 
 type ColdWarmOp string
@@ -244,39 +300,76 @@ type CandidateSizing struct {
 	Fits      bool       `json:"fits"`
 }
 
+type PortabilityPolicy struct {
+	AutoFailover         bool `json:"auto_failover,omitempty"`
+	SyncAfterExec        bool `json:"sync_after_exec,omitempty"`
+	CheckpointBeforeExec bool `json:"checkpoint_before_exec,omitempty"`
+	MaxFailovers         int  `json:"max_failovers,omitempty"`
+}
+
+type RecoveryDetails struct {
+	Recovered         bool   `json:"recovered"`
+	Provider          string `json:"provider"`
+	ComputeGeneration int    `json:"compute_generation"`
+	VolumeDirty       bool   `json:"volume_dirty"`
+	PartialStdout     string `json:"partial_stdout,omitempty"`
+	PartialStderr     string `json:"partial_stderr,omitempty"`
+}
+
+type MountRequest struct {
+	VolumeID string    `json:"volume_id"`
+	Path     string    `json:"path,omitempty"`
+	Mode     MountMode `json:"mode,omitempty"`
+	Subpath  string    `json:"subpath,omitempty"`
+}
+
+type SandboxMount struct {
+	VolumeID   string    `json:"volume_id"`
+	Path       string    `json:"path"`
+	Mode       MountMode `json:"mode"`
+	Subpath    string    `json:"subpath,omitempty"`
+	LeaseEpoch int64     `json:"lease_epoch"`
+}
+
 type CreateSandboxRequest struct {
-	Template     string            `json:"template,omitempty"`
-	CPU          *int              `json:"cpu,omitempty"`
-	MemoryMB     *int              `json:"memory_mb,omitempty"`
-	TimeoutS     *int              `json:"timeout_s,omitempty"`
-	Env          map[string]string `json:"env,omitempty"`
-	Metadata     map[string]string `json:"metadata,omitempty"`
-	WorkloadType string            `json:"workload_type,omitempty"`
-	Routing      *RoutingOptions   `json:"routing,omitempty"`
-	Network      *NetworkOptions   `json:"network,omitempty"`
+	Template     string             `json:"template,omitempty"`
+	CPU          *int               `json:"cpu,omitempty"`
+	MemoryMB     *int               `json:"memory_mb,omitempty"`
+	TimeoutS     *int               `json:"timeout_s,omitempty"`
+	Env          map[string]string  `json:"env,omitempty"`
+	Metadata     map[string]string  `json:"metadata,omitempty"`
+	WorkloadType string             `json:"workload_type,omitempty"`
+	Routing      *RoutingOptions    `json:"routing,omitempty"`
+	Network      *NetworkOptions    `json:"network,omitempty"`
+	Mounts       []MountRequest     `json:"mounts,omitempty"`
+	Portability  *PortabilityPolicy `json:"portability,omitempty"`
 }
 
 type Sandbox struct {
-	ID                string            `json:"id"`
-	Provider          string            `json:"provider"`
-	State             SandboxState      `json:"state"`
-	Region            string            `json:"region,omitempty"`
-	Template          string            `json:"template"`
-	CPU               int               `json:"cpu"`
-	MemoryMB          int               `json:"memory_mb"`
-	TimeoutS          int               `json:"timeout_s"`
-	WorkloadType      string            `json:"workload_type"`
-	Metadata          map[string]string `json:"metadata"`
-	Strategy          RoutingStrategy   `json:"strategy"`
-	RoutingDecisionID string            `json:"routing_decision_id,omitempty"`
-	CreatedAt         time.Time         `json:"created_at"`
-	UpdatedAt         time.Time         `json:"updated_at"`
-	ExpiresAt         time.Time         `json:"expires_at"`
-	EndedAt           *time.Time        `json:"ended_at,omitempty"`
-	EndReason         EndReason         `json:"end_reason,omitempty"`
-	EstCostUSD        *float64          `json:"est_cost_usd,omitempty"`
-	Network           SandboxNetwork    `json:"network"`
-	Sizing            *Sizing           `json:"sizing,omitempty"`
+	ID                string             `json:"id"`
+	Provider          string             `json:"provider"`
+	State             SandboxState       `json:"state"`
+	Region            string             `json:"region,omitempty"`
+	Template          string             `json:"template"`
+	CPU               int                `json:"cpu"`
+	MemoryMB          int                `json:"memory_mb"`
+	TimeoutS          int                `json:"timeout_s"`
+	WorkloadType      string             `json:"workload_type"`
+	Metadata          map[string]string  `json:"metadata"`
+	Strategy          RoutingStrategy    `json:"strategy"`
+	RoutingDecisionID string             `json:"routing_decision_id,omitempty"`
+	CreatedAt         time.Time          `json:"created_at"`
+	UpdatedAt         time.Time          `json:"updated_at"`
+	ExpiresAt         time.Time          `json:"expires_at"`
+	EndedAt           *time.Time         `json:"ended_at,omitempty"`
+	EndReason         EndReason          `json:"end_reason,omitempty"`
+	EstCostUSD        *float64           `json:"est_cost_usd,omitempty"`
+	Network           SandboxNetwork     `json:"network"`
+	Sizing            *Sizing            `json:"sizing,omitempty"`
+	Mounts            []SandboxMount     `json:"mounts,omitempty"`
+	ComputeGeneration int                `json:"compute_generation,omitempty"`
+	FailoverCount     int                `json:"failover_count,omitempty"`
+	Portability       *PortabilityPolicy `json:"portability,omitempty"`
 }
 
 type Candidate struct {
@@ -315,37 +408,94 @@ type ListSandboxesResponse struct {
 	Sandboxes []Sandbox `json:"sandboxes"`
 }
 
+type MigrateSandboxRequest struct {
+	Providers      []string        `json:"providers,omitempty"`
+	Region         string          `json:"region,omitempty"`
+	Strategy       RoutingStrategy `json:"strategy,omitempty"`
+	ExcludeCurrent *bool           `json:"exclude_current,omitempty"`
+	Force          bool            `json:"force,omitempty"`
+}
+
+type MigrateSandboxResponse struct {
+	Sandbox           Sandbox        `json:"sandbox"`
+	Routing           RoutingSummary `json:"routing"`
+	PreviousProvider  string         `json:"previous_provider"`
+	ComputeGeneration int            `json:"compute_generation"`
+}
+
+type RecoverSandboxRequest struct {
+	Providers         []string        `json:"providers,omitempty"`
+	Region            string          `json:"region,omitempty"`
+	Strategy          RoutingStrategy `json:"strategy,omitempty"`
+	TimeoutS          *int            `json:"timeout_s,omitempty"`
+	RestoreCheckpoint string          `json:"restore_checkpoint,omitempty"`
+}
+
+type RecoverSandboxResponse struct {
+	Sandbox     Sandbox        `json:"sandbox"`
+	Routing     RoutingSummary `json:"routing"`
+	VolumeDirty bool           `json:"volume_dirty"`
+}
+
 type ExecRequest struct {
-	Cmd       string            `json:"cmd"`
-	Shell     CommandShell      `json:"shell,omitempty"`
-	Env       map[string]string `json:"env,omitempty"`
-	Cwd       string            `json:"cwd,omitempty"`
-	TimeoutMS *int              `json:"timeout_ms,omitempty"`
-	Label     string            `json:"label,omitempty"`
+	Cmd        string            `json:"cmd"`
+	Shell      CommandShell      `json:"shell,omitempty"`
+	Env        map[string]string `json:"env,omitempty"`
+	Cwd        string            `json:"cwd,omitempty"`
+	TimeoutMS  *int              `json:"timeout_ms,omitempty"`
+	Label      string            `json:"label,omitempty"`
+	Idempotent bool              `json:"idempotent,omitempty"`
 }
 
 type ExecResult struct {
-	Stdout          string  `json:"stdout"`
-	Stderr          string  `json:"stderr"`
-	ExitCode        int     `json:"exit_code"`
-	DurationMS      float64 `json:"duration_ms"`
-	StdoutTruncated bool    `json:"stdout_truncated,omitempty"`
-	StderrTruncated bool    `json:"stderr_truncated,omitempty"`
+	Stdout            string  `json:"stdout"`
+	Stderr            string  `json:"stderr"`
+	ExitCode          int     `json:"exit_code"`
+	DurationMS        float64 `json:"duration_ms"`
+	StdoutTruncated   bool    `json:"stdout_truncated,omitempty"`
+	StderrTruncated   bool    `json:"stderr_truncated,omitempty"`
+	Provider          string  `json:"provider,omitempty"`
+	ComputeGeneration int     `json:"compute_generation,omitempty"`
+	Recovered         bool    `json:"recovered,omitempty"`
+}
+
+type ExecMigratedEvent struct {
+	PreviousProvider  string `json:"previous_provider"`
+	Provider          string `json:"provider"`
+	ComputeGeneration int    `json:"compute_generation"`
+}
+
+type ExecRetryEvent struct {
+	Reason             string `json:"reason"`
+	PreviousProvider   string `json:"previous_provider"`
+	Provider           string `json:"provider"`
+	ComputeGeneration  int    `json:"compute_generation"`
+	CheckpointRestored bool   `json:"checkpoint_restored"`
+}
+
+type ExecExitEvent struct {
+	ExitCode          int     `json:"exit_code"`
+	DurationMS        float64 `json:"duration_ms"`
+	Provider          string  `json:"provider,omitempty"`
+	ComputeGeneration int     `json:"compute_generation,omitempty"`
+	Recovered         bool    `json:"recovered,omitempty"`
 }
 
 type Capabilities struct {
-	StreamingExec   bool   `json:"streaming_exec"`
-	ExecEnv         bool   `json:"exec_env"`
-	ExecCwd         bool   `json:"exec_cwd"`
-	ExecTimeout     bool   `json:"exec_timeout"`
-	SetTimeout      bool   `json:"set_timeout"`
-	Files           bool   `json:"files"`
-	DefaultTemplate string `json:"default_template,omitempty"`
-	MaxCPU          int    `json:"max_cpu"`
-	MaxMemoryMB     int    `json:"max_memory_mb"`
-	MaxTimeoutS     int    `json:"max_timeout_s"`
-	EgressNone      bool   `json:"egress_none"`
-	HostIsolated    bool   `json:"host_isolated"`
+	StreamingExec         bool     `json:"streaming_exec"`
+	ExecEnv               bool     `json:"exec_env"`
+	ExecCwd               bool     `json:"exec_cwd"`
+	ExecTimeout           bool     `json:"exec_timeout"`
+	SetTimeout            bool     `json:"set_timeout"`
+	Files                 bool     `json:"files"`
+	DefaultTemplate       string   `json:"default_template,omitempty"`
+	MaxCPU                int      `json:"max_cpu"`
+	MaxMemoryMB           int      `json:"max_memory_mb"`
+	MaxTimeoutS           int      `json:"max_timeout_s"`
+	EgressNone            bool     `json:"egress_none"`
+	HostIsolated          bool     `json:"host_isolated"`
+	VolumeBackends        []string `json:"volume_backends,omitempty"`
+	OutOfVMVolumeBackends []string `json:"out_of_vm_volume_backends,omitempty"`
 }
 
 type LatencySummary struct {
@@ -463,4 +613,60 @@ type StatsReport struct {
 	Cost       []CostStats        `json:"cost"`
 	ColdWarm   []ColdWarmStats    `json:"cold_warm"`
 	Strategies []StrategyStats    `json:"strategies"`
+}
+
+type Volume struct {
+	ID               string            `json:"id"`
+	Name             string            `json:"name,omitempty"`
+	Backend          string            `json:"backend"`
+	Region           string            `json:"region,omitempty"`
+	CredentialSource CredentialSource  `json:"credential_source,omitempty"`
+	State            VolumeState       `json:"state"`
+	LeaseEpoch       int64             `json:"lease_epoch"`
+	ActiveSandboxID  string            `json:"active_sandbox_id,omitempty"`
+	Dirty            bool              `json:"dirty"`
+	LastSyncedAt     *time.Time        `json:"last_synced_at,omitempty"`
+	LastCheckpoint   string            `json:"last_checkpoint,omitempty"`
+	Metadata         map[string]string `json:"metadata,omitempty"`
+	CreatedAt        time.Time         `json:"created_at"`
+	UpdatedAt        time.Time         `json:"updated_at"`
+}
+
+type CreateVolumeRequest struct {
+	Name           string            `json:"name,omitempty"`
+	Backend        string            `json:"backend,omitempty"`
+	Region         string            `json:"region,omitempty"`
+	Metadata       map[string]string `json:"metadata,omitempty"`
+	FromVolumeID   string            `json:"from_volume_id,omitempty"`
+	FromCheckpoint string            `json:"from_checkpoint,omitempty"`
+}
+
+type ListVolumesResponse struct {
+	Volumes []Volume `json:"volumes"`
+}
+
+type VolumeCheckpoint struct {
+	ID        string    `json:"id"`
+	VolumeID  string    `json:"volume_id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type CreateCheckpointRequest struct {
+	Name string `json:"name"`
+}
+
+type ListVolumeCheckpointsResponse struct {
+	Checkpoints []VolumeCheckpoint `json:"checkpoints"`
+}
+
+type VolumeFileEntry struct {
+	Path    string     `json:"path"`
+	IsDir   bool       `json:"is_dir"`
+	Size    int64      `json:"size"`
+	ModTime *time.Time `json:"mod_time,omitempty"`
+}
+
+type ListVolumeFilesResponse struct {
+	Entries []VolumeFileEntry `json:"entries"`
 }
