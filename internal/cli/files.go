@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (a *App) writeStreamToDest(rc io.Reader, outputPath string, meta map[string]any, label string) error {
+func (a *app) writeStreamToDest(rc io.Reader, outputPath string, meta map[string]any, label string) error {
 	if outputPath != "" && outputPath != "-" {
 		f, err := os.Create(outputPath)
 		if err != nil {
@@ -27,18 +27,18 @@ func (a *App) writeStreamToDest(rc io.Reader, outputPath string, meta map[string
 			meta["bytes"] = n
 			return a.writeJSON(meta)
 		}
-		fmt.Fprintf(a.Streams.Out, "Downloaded %d bytes (%s) to %s\n", n, label, outputPath)
+		fmt.Fprintf(a.streams.Out, "Downloaded %d bytes (%s) to %s\n", n, label, outputPath)
 		return nil
 	}
-	if _, err := io.Copy(a.Streams.Out, rc); err != nil {
+	if _, err := io.Copy(a.streams.Out, rc); err != nil {
 		return fmt.Errorf("stream file to stdout: %w", err)
 	}
 	return nil
 }
 
-func (a *App) openInputSource(inputPath string) (io.Reader, func(), error) {
+func (a *app) openInputSource(inputPath string) (io.Reader, func(), error) {
 	if inputPath == "" || inputPath == "-" {
-		return a.Streams.In, func() {}, nil
+		return a.streams.In, func() {}, nil
 	}
 	f, err := os.Open(inputPath)
 	if err != nil {
@@ -47,20 +47,20 @@ func (a *App) openInputSource(inputPath string) (io.Reader, func(), error) {
 	return f, func() { _ = f.Close() }, nil
 }
 
-func newFilesCmd(app *App) *cobra.Command {
+func newFilesCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "files",
 		Aliases: []string{"fs"},
 		Short:   "Read and write files inside a sandbox",
 	}
 	cmd.AddCommand(
-		newFilesReadCmd(app),
-		newFilesWriteCmd(app),
+		newFilesReadCmd(a),
+		newFilesWriteCmd(a),
 	)
 	return cmd
 }
 
-func newFilesReadCmd(app *App) *cobra.Command {
+func newFilesReadCmd(a *app) *cobra.Command {
 	var (
 		outputPath string
 		label      string
@@ -71,7 +71,7 @@ func newFilesReadCmd(app *App) *cobra.Command {
 		Short:   "Download a file from a sandbox to stdout or a local path",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -80,7 +80,7 @@ func newFilesReadCmd(app *App) *cobra.Command {
 				return err
 			}
 			defer rc.Close()
-			return app.writeStreamToDest(rc, outputPath, map[string]any{
+			return a.writeStreamToDest(rc, outputPath, map[string]any{
 				"sandbox_id": args[0],
 				"path":       args[1],
 			}, args[0]+":"+args[1])
@@ -91,7 +91,7 @@ func newFilesReadCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newFilesWriteCmd(app *App) *cobra.Command {
+func newFilesWriteCmd(a *app) *cobra.Command {
 	var (
 		inputPath string
 		label     string
@@ -102,27 +102,27 @@ func newFilesWriteCmd(app *App) *cobra.Command {
 		Short:   "Upload a local file or stdin into a sandbox",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			src, closeSrc, err := app.openInputSource(inputPath)
+			src, closeSrc, err := a.openInputSource(inputPath)
 			if err != nil {
 				return err
 			}
 			defer closeSrc()
 
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
 			if err := c.WriteFile(cmd.Context(), args[0], args[1], label, src); err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(map[string]any{
+			if a.flagJSON {
+				return a.writeJSON(map[string]any{
 					"sandbox_id": args[0],
 					"path":       args[1],
 					"written":    true,
 				})
 			}
-			fmt.Fprintf(app.Streams.Out, "Wrote %s:%s\n", args[0], args[1])
+			fmt.Fprintf(a.streams.Out, "Wrote %s:%s\n", args[0], args[1])
 			return nil
 		},
 	}

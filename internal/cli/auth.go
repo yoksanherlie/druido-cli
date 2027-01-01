@@ -12,20 +12,20 @@ import (
 	"github.com/yoksanherlie/druido-cli/internal/config"
 )
 
-func newAuthCmd(app *App) *cobra.Command {
+func newAuthCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "auth",
 		Short: "Manage Druido CLI authentication and endpoint configuration",
 	}
 	cmd.AddCommand(
-		newAuthLoginCmd(app),
-		newAuthStatusCmd(app),
-		newAuthLogoutCmd(app),
+		newAuthLoginCmd(a),
+		newAuthStatusCmd(a),
+		newAuthLogoutCmd(a),
 	)
 	return cmd
 }
 
-func newAuthLoginCmd(app *App) *cobra.Command {
+func newAuthLoginCmd(a *app) *cobra.Command {
 	var (
 		apiKeyStdin bool
 		noVerify    bool
@@ -34,21 +34,21 @@ func newAuthLoginCmd(app *App) *cobra.Command {
 		Use:   "login",
 		Short: "Save your Druido API key and base URL to the CLI config file",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolved, err := app.resolveConfig()
+			resolved, err := a.resolveConfig()
 			if err != nil {
 				return err
 			}
 
-			key := strings.TrimSpace(app.flagAPIKey)
+			key := strings.TrimSpace(a.flagAPIKey)
 			if apiKeyStdin {
-				raw, err := io.ReadAll(app.Streams.In)
+				raw, err := io.ReadAll(a.streams.In)
 				if err != nil {
 					return fmt.Errorf("read API key from stdin: %w", err)
 				}
 				key = strings.TrimSpace(string(raw))
 			} else if key == "" {
-				fmt.Fprint(app.Streams.ErrOut, "Druido API key (drd_...): ")
-				line, err := bufio.NewReader(app.Streams.In).ReadString('\n')
+				fmt.Fprint(a.streams.ErrOut, "Druido API key (drd_...): ")
+				line, err := bufio.NewReader(a.streams.In).ReadString('\n')
 				if err != nil && len(line) == 0 {
 					return fmt.Errorf("read API key: %w", err)
 				}
@@ -77,22 +77,22 @@ func newAuthLoginCmd(app *App) *cobra.Command {
 				return err
 			}
 			existing.APIKey = key
-			if app.flagBaseURL != "" || existing.BaseURL == "" {
+			if a.flagBaseURL != "" || existing.BaseURL == "" {
 				existing.BaseURL = baseURL
 			}
 			if err := config.Save(resolved.ConfigPath, existing); err != nil {
 				return err
 			}
 
-			if app.flagJSON {
-				return app.writeJSON(map[string]any{
+			if a.flagJSON {
+				return a.writeJSON(map[string]any{
 					"config_path": resolved.ConfigPath,
 					"base_url":    existing.BaseURL,
 					"api_key":     config.MaskAPIKey(key),
 					"verified":    !noVerify,
 				})
 			}
-			fmt.Fprintf(app.Streams.Out, "Saved credentials for %s to %s (%s)\n",
+			fmt.Fprintf(a.streams.Out, "Saved credentials for %s to %s (%s)\n",
 				existing.BaseURL, resolved.ConfigPath, config.MaskAPIKey(key))
 			return nil
 		},
@@ -102,13 +102,13 @@ func newAuthLoginCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newAuthStatusCmd(app *App) *cobra.Command {
+func newAuthStatusCmd(a *app) *cobra.Command {
 	var noVerify bool
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show active configuration sources and verify authentication",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, cfg, err := app.client()
+			c, cfg, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -123,7 +123,7 @@ func newAuthStatusCmd(app *App) *cobra.Command {
 				}
 			}
 
-			if app.flagJSON {
+			if a.flagJSON {
 				out := map[string]any{
 					"config_path":            cfg.ConfigPath,
 					"base_url":               cfg.BaseURL,
@@ -139,10 +139,10 @@ func newAuthStatusCmd(app *App) *cobra.Command {
 						out["auth_error"] = authErr
 					}
 				}
-				return app.writeJSON(out)
+				return a.writeJSON(out)
 			}
 
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintf(tw, "Config:\t%s\n", cfg.ConfigPath)
 			fmt.Fprintf(tw, "Base URL:\t%s\t(%s)\n", cfg.BaseURL, cfg.BaseURLSource)
 			fmt.Fprintf(tw, "API Key:\t%s\t(%s)\n", config.MaskAPIKey(cfg.APIKey), cfg.APIKeySource)
@@ -163,12 +163,12 @@ func newAuthStatusCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newAuthLogoutCmd(app *App) *cobra.Command {
+func newAuthLogoutCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "logout",
 		Short: "Remove stored API key from the CLI config file",
 		RunE: func(_ *cobra.Command, _ []string) error {
-			resolved, err := app.resolveConfig()
+			resolved, err := a.resolveConfig()
 			if err != nil {
 				return err
 			}
@@ -180,13 +180,13 @@ func newAuthLogoutCmd(app *App) *cobra.Command {
 			if err := config.Save(resolved.ConfigPath, existing); err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(map[string]any{
+			if a.flagJSON {
+				return a.writeJSON(map[string]any{
 					"config_path": resolved.ConfigPath,
 					"logged_out":  true,
 				})
 			}
-			fmt.Fprintf(app.Streams.Out, "Removed stored API key from %s\n", resolved.ConfigPath)
+			fmt.Fprintf(a.streams.Out, "Removed stored API key from %s\n", resolved.ConfigPath)
 			return nil
 		},
 	}

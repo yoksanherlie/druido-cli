@@ -115,23 +115,23 @@ func assertStringSetEqual[T ~string](t *testing.T, label string, got []T, want [
 func TestOpenAPIEnumsMatchGoConstants(t *testing.T) {
 	schemas := loadOpenAPI(t)
 
-	assertStringSetEqual(t, "ErrorClass", AllErrorClasses, schemas["ErrorClass"].Enum)
-	assertStringSetEqual(t, "ServerErrorCode", AllServerErrorCodes, schemas["Error"].Properties["error"].Properties["code"].Enum)
-	assertStringSetEqual(t, "RoutingStrategy", AllRoutingStrategies, schemas["Strategy"].Enum)
-	assertStringSetEqual(t, "SandboxState", AllSandboxStates, schemas["SandboxState"].Enum)
-	assertStringSetEqual(t, "SizeFit", AllSizeFits, schemas["SizeFit"].Enum)
-	assertStringSetEqual(t, "SizeSource", AllSizeSources, schemas["SizeSource"].Enum)
-	assertStringSetEqual(t, "NetworkEgress", AllNetworkEgress, schemas["Egress"].Enum)
-	assertStringSetEqual(t, "EndReason", AllEndReasons, schemas["Sandbox"].Properties["end_reason"].Enum)
-	assertStringSetEqual(t, "CommandShell", AllCommandShells, schemas["ExecRequest"].Properties["shell"].Enum)
-	assertStringSetEqual(t, "OpType", AllOpTypes, schemas["OpType"].Enum)
-	assertStringSetEqual(t, "ColdWarmOp", AllColdWarmOps, schemas["ColdWarmStats"].AllOf[1].Properties["op"].Enum)
-	assertStringSetEqual(t, "GroupByDimension", AllGroupByDimensions, schemas["StatsReport"].Properties["group_by"].Items.Enum)
-	assertStringSetEqual(t, "ProviderHealth", AllProviderHealths, schemas["ProviderInfo"].Properties["health"].Enum)
-	assertStringSetEqual(t, "BreakerState", AllBreakerStates, schemas["RouteHealth"].Properties["state"].Enum)
-	assertStringSetEqual(t, "VolumeState", AllVolumeStates, schemas["VolumeState"].Enum)
-	assertStringSetEqual(t, "MountMode", AllMountModes, schemas["MountMode"].Enum)
-	assertStringSetEqual(t, "CredentialSource", AllCredentialSources, schemas["Volume"].Properties["credential_source"].Enum)
+	assertStringSetEqual(t, "ErrorClass", allErrorClasses, schemas["ErrorClass"].Enum)
+	assertStringSetEqual(t, "ServerErrorCode", allServerErrorCodes, schemas["Error"].Properties["error"].Properties["code"].Enum)
+	assertStringSetEqual(t, "RoutingStrategy", allRoutingStrategies, schemas["Strategy"].Enum)
+	assertStringSetEqual(t, "SandboxState", allSandboxStates, schemas["SandboxState"].Enum)
+	assertStringSetEqual(t, "SizeFit", allSizeFits, schemas["SizeFit"].Enum)
+	assertStringSetEqual(t, "SizeSource", allSizeSources, schemas["SizeSource"].Enum)
+	assertStringSetEqual(t, "NetworkEgress", allNetworkEgress, schemas["Egress"].Enum)
+	assertStringSetEqual(t, "EndReason", allEndReasons, schemas["Sandbox"].Properties["end_reason"].Enum)
+	assertStringSetEqual(t, "CommandShell", allCommandShells, schemas["ExecRequest"].Properties["shell"].Enum)
+	assertStringSetEqual(t, "OpType", allOpTypes, schemas["OpType"].Enum)
+	assertStringSetEqual(t, "ColdWarmOp", allColdWarmOps, schemas["ColdWarmStats"].AllOf[1].Properties["op"].Enum)
+	assertStringSetEqual(t, "GroupByDimension", allGroupByDimensions, schemas["StatsReport"].Properties["group_by"].Items.Enum)
+	assertStringSetEqual(t, "ProviderHealth", allProviderHealths, schemas["ProviderInfo"].Properties["health"].Enum)
+	assertStringSetEqual(t, "BreakerState", allBreakerStates, schemas["RouteHealth"].Properties["state"].Enum)
+	assertStringSetEqual(t, "VolumeState", allVolumeStates, schemas["VolumeState"].Enum)
+	assertStringSetEqual(t, "MountMode", allMountModes, schemas["MountMode"].Enum)
+	assertStringSetEqual(t, "CredentialSource", allCredentialSources, schemas["Volume"].Properties["credential_source"].Enum)
 }
 
 func TestOpenAPIObjectSchemasMatchGoStructs(t *testing.T) {
@@ -162,7 +162,7 @@ func TestOpenAPIObjectSchemasMatchGoStructs(t *testing.T) {
 		{"ExecResult", reflect.TypeOf(ExecResult{})},
 		{"ExecMigratedEvent", reflect.TypeOf(ExecMigratedEvent{})},
 		{"ExecRetryEvent", reflect.TypeOf(ExecRetryEvent{})},
-		{"ExecExitEvent", reflect.TypeOf(ExecExitEvent{})},
+		{"ExecExitEvent", reflect.TypeOf(execExitEvent{})},
 		{"Capabilities", reflect.TypeOf(Capabilities{})},
 		{"LatencySummary", reflect.TypeOf(LatencySummary{})},
 		{"ProviderOpStats", reflect.TypeOf(ProviderOpStats{})},
@@ -177,7 +177,7 @@ func TestOpenAPIObjectSchemasMatchGoStructs(t *testing.T) {
 		{"Volume", reflect.TypeOf(Volume{})},
 		{"CreateVolumeRequest", reflect.TypeOf(CreateVolumeRequest{})},
 		{"VolumeCheckpoint", reflect.TypeOf(VolumeCheckpoint{})},
-		{"CreateCheckpointRequest", reflect.TypeOf(CreateCheckpointRequest{})},
+		{"CreateCheckpointRequest", reflect.TypeOf(createCheckpointRequest{})},
 		{"VolumeFileEntry", reflect.TypeOf(VolumeFileEntry{})},
 	}
 

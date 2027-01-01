@@ -6,21 +6,18 @@ import (
 )
 
 func TestSSEParserBasicAndComments(t *testing.T) {
-	p := NewSSEParser()
-	got := p.Push([]byte(
+	p := newSSEParser()
+	got := p.push([]byte(
 		": keepalive\n" +
 			"event: stdout\ndata: {\"data\":\"hello\\n\"}\n\n" +
 			"event: exit\ndata: {\"exit_code\":0,\"duration_ms\":12.5}\n\n",
 	))
-	want := []SSEEvent{
-		{Event: "stdout", Data: `{"data":"hello\n"}`},
-		{Event: "exit", Data: `{"exit_code":0,"duration_ms":12.5}`},
+	want := []sseEvent{
+		{event: "stdout", data: `{"data":"hello\n"}`},
+		{event: "exit", data: `{"exit_code":0,"duration_ms":12.5}`},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
-	}
-	if end := p.End(); len(end) != 0 {
-		t.Fatalf("unexpected end events: %+v", end)
 	}
 }
 
@@ -32,16 +29,15 @@ func TestSSEParserSplitUTF8AndCRLF(t *testing.T) {
 			"data: line1\r" +
 			"data: line2\r\r",
 	)
-	p := NewSSEParser()
-	var got []SSEEvent
+	p := newSSEParser()
+	var got []sseEvent
 	for i := range raw {
-		got = append(got, p.Push(raw[i:i+1])...)
+		got = append(got, p.push(raw[i:i+1])...)
 	}
-	got = append(got, p.End()...)
 
-	want := []SSEEvent{
-		{Event: "stdout", Data: `{"data":"héllo 👋"}`},
-		{Event: "message", Data: "line1\nline2"},
+	want := []sseEvent{
+		{event: "stdout", data: `{"data":"héllo 👋"}`},
+		{event: "message", data: "line1\nline2"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -49,11 +45,8 @@ func TestSSEParserSplitUTF8AndCRLF(t *testing.T) {
 }
 
 func TestSSEParserDiscardsUnterminatedTrailingEvent(t *testing.T) {
-	p := NewSSEParser()
-	if evs := p.Push([]byte("event: stdout\ndata: {\"data\":\"partial\"}\n")); len(evs) != 0 {
+	p := newSSEParser()
+	if evs := p.push([]byte("event: stdout\ndata: {\"data\":\"partial\"}\n")); len(evs) != 0 {
 		t.Fatalf("expected 0 events, got %+v", evs)
-	}
-	if evs := p.End(); len(evs) != 0 {
-		t.Fatalf("expected 0 end events, got %+v", evs)
 	}
 }

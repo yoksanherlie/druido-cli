@@ -6,12 +6,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newHealthCmd(app *App) *cobra.Command {
+func newHealthCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "health",
 		Short: "Check Druido server liveness (/healthz)",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, cfg, err := app.client()
+			c, cfg, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -19,10 +19,10 @@ func newHealthCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(h)
+			if a.flagJSON {
+				return a.writeJSON(h)
 			}
-			fmt.Fprintf(app.Streams.Out, "%s (%s)\n", h.Status, cfg.BaseURL)
+			fmt.Fprintf(a.streams.Out, "%s (%s)\n", h.Status, cfg.BaseURL)
 			return nil
 		},
 	}

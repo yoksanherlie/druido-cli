@@ -10,7 +10,7 @@ import (
 	"github.com/yoksanherlie/druido-cli/internal/client"
 )
 
-func newRunCmd(app *App) *cobra.Command {
+func newRunCmd(a *app) *cobra.Command {
 	var (
 		cf          createFlags
 		shell       string
@@ -31,7 +31,7 @@ func newRunCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -51,7 +51,7 @@ func newRunCmd(app *App) *cobra.Command {
 				v := execTimeout
 				execTimeoutPtr = &v
 			}
-			res, err := app.runExec(cmd.Context(), c, created.ID, client.ExecOptions{
+			res, err := a.runExec(cmd.Context(), c, created.ID, client.ExecOptions{
 				Cmd:     strings.Join(args, " "),
 				Shell:   client.CommandShell(shell),
 				Cwd:     cwd,
@@ -62,8 +62,8 @@ func newRunCmd(app *App) *cobra.Command {
 				return err
 			}
 
-			if app.flagJSON {
-				if err := app.writeJSON(map[string]any{
+			if a.flagJSON {
+				if err := a.writeJSON(map[string]any{
 					"sandbox_id": created.ID,
 					"provider":   created.Provider,
 					"region":     created.Region,
@@ -73,7 +73,7 @@ func newRunCmd(app *App) *cobra.Command {
 				}
 			}
 			if res.ExitCode != 0 {
-				return &ExitError{Code: res.ExitCode}
+				return &exitError{code: res.ExitCode}
 			}
 			return nil
 		},

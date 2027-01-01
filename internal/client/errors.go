@@ -22,15 +22,14 @@ const (
 	CodeNoCandidates         ServerErrorCode = "no_candidates"
 	CodeVolumeNotFound       ServerErrorCode = "volume_not_found"
 	CodeVolumeAttached       ServerErrorCode = "volume_attached"
-	CodeVolumeDirty          ServerErrorCode = "volume_dirty"
 	CodeComputeLostRecovered ServerErrorCode = "compute_lost_recovered"
 	CodeMountFailed          ServerErrorCode = "mount_failed"
 	CodeInternal             ServerErrorCode = "internal"
 	CodeCanceled             ServerErrorCode = "canceled"
 )
 
-// AllServerErrorCodes is verified against spec/openapi.yaml by spec_check_test.go.
-var AllServerErrorCodes = []ServerErrorCode{
+// allServerErrorCodes is verified against spec/openapi.yaml by spec_check_test.go.
+var allServerErrorCodes = []ServerErrorCode{
 	CodeNotFound,
 	CodeSandboxNotFound,
 	CodeInvalidArgument,
@@ -44,7 +43,6 @@ var AllServerErrorCodes = []ServerErrorCode{
 	CodeNoCandidates,
 	CodeVolumeNotFound,
 	CodeVolumeAttached,
-	CodeVolumeDirty,
 	CodeComputeLostRecovered,
 	CodeMountFailed,
 	CodeInternal,

@@ -11,11 +11,11 @@ import (
 )
 
 const (
-	DefaultBaseURL        = "http://127.0.0.1:8080"
+	defaultBaseURL        = "http://127.0.0.1:8080"
 	DefaultRequestTimeout = 60.0
-	EnvAPIKey             = "DRUIDO_API_KEY"
-	EnvBaseURL            = "DRUIDO_BASE_URL"
-	EnvConfigPath         = "DRUIDO_CONFIG"
+	envAPIKey             = "DRUIDO_API_KEY"
+	envBaseURL            = "DRUIDO_BASE_URL"
+	envConfigPath         = "DRUIDO_CONFIG"
 )
 
 // FileConfig is the on-disk YAML representation stored at ~/.config/druido/config.yaml.
@@ -45,9 +45,9 @@ type Resolved struct {
 	RequestTimeoutSource string
 }
 
-// DefaultPath returns $XDG_CONFIG_HOME/druido/config.yaml or ~/.config/druido/config.yaml.
-func DefaultPath() (string, error) {
-	if p := strings.TrimSpace(os.Getenv(EnvConfigPath)); p != "" {
+// defaultPath returns $XDG_CONFIG_HOME/druido/config.yaml or ~/.config/druido/config.yaml.
+func defaultPath() (string, error) {
+	if p := strings.TrimSpace(os.Getenv(envConfigPath)); p != "" {
 		return p, nil
 	}
 	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
@@ -102,7 +102,7 @@ func Resolve(ov Overrides) (Resolved, error) {
 	path := strings.TrimSpace(ov.ConfigPath)
 	if path == "" {
 		var err error
-		path, err = DefaultPath()
+		path, err = defaultPath()
 		if err != nil {
 			return Resolved{}, err
 		}
@@ -115,7 +115,7 @@ func Resolve(ov Overrides) (Resolved, error) {
 
 	res := Resolved{
 		ConfigPath:           path,
-		BaseURL:              DefaultBaseURL,
+		BaseURL:              defaultBaseURL,
 		BaseURLSource:        "default",
 		RequestTimeout:       DefaultRequestTimeout,
 		RequestTimeoutSource: "default",
@@ -127,8 +127,8 @@ func Resolve(ov Overrides) (Resolved, error) {
 	case strings.TrimSpace(ov.APIKey) != "":
 		res.APIKey = strings.TrimSpace(ov.APIKey)
 		res.APIKeySource = "flag"
-	case strings.TrimSpace(os.Getenv(EnvAPIKey)) != "":
-		res.APIKey = strings.TrimSpace(os.Getenv(EnvAPIKey))
+	case strings.TrimSpace(os.Getenv(envAPIKey)) != "":
+		res.APIKey = strings.TrimSpace(os.Getenv(envAPIKey))
 		res.APIKeySource = "env"
 	case strings.TrimSpace(fileCfg.APIKey) != "":
 		res.APIKey = strings.TrimSpace(fileCfg.APIKey)
@@ -140,8 +140,8 @@ func Resolve(ov Overrides) (Resolved, error) {
 	case strings.TrimSpace(ov.BaseURL) != "":
 		res.BaseURL = strings.TrimSpace(ov.BaseURL)
 		res.BaseURLSource = "flag"
-	case strings.TrimSpace(os.Getenv(EnvBaseURL)) != "":
-		res.BaseURL = strings.TrimSpace(os.Getenv(EnvBaseURL))
+	case strings.TrimSpace(os.Getenv(envBaseURL)) != "":
+		res.BaseURL = strings.TrimSpace(os.Getenv(envBaseURL))
 		res.BaseURLSource = "env"
 	case strings.TrimSpace(fileCfg.BaseURL) != "":
 		res.BaseURL = strings.TrimSpace(fileCfg.BaseURL)

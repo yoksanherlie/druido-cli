@@ -10,7 +10,7 @@ import (
 	"github.com/yoksanherlie/druido-cli/internal/client"
 )
 
-func newStatsCmd(app *App) *cobra.Command {
+func newStatsCmd(a *app) *cobra.Command {
 	var (
 		sinceStr   string
 		untilStr   string
@@ -47,7 +47,7 @@ func newStatsCmd(app *App) *cobra.Command {
 				opts.GroupBy = &dims
 			}
 
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -55,21 +55,21 @@ func newStatsCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(report)
+			if a.flagJSON {
+				return a.writeJSON(report)
 			}
 
-			fmt.Fprintf(app.Streams.Out, "Window: %s -> %s\n",
+			fmt.Fprintf(a.streams.Out, "Window: %s -> %s\n",
 				report.Since.UTC().Format(time.RFC3339), report.Until.UTC().Format(time.RFC3339))
 
 			if len(report.Operations) == 0 && len(report.Cost) == 0 && len(report.Strategies) == 0 {
-				fmt.Fprintln(app.Streams.Out, "No operations recorded in this window.")
+				fmt.Fprintln(a.streams.Out, "No operations recorded in this window.")
 				return nil
 			}
 
 			if len(report.Operations) > 0 {
-				fmt.Fprintln(app.Streams.Out, "\nOperations:")
-				tw := newTabWriter(app.Streams.Out)
+				fmt.Fprintln(a.streams.Out, "\nOperations:")
+				tw := newTabWriter(a.streams.Out)
 				fmt.Fprintln(tw, "PROVIDER\tWORKLOAD\tLABEL\tOP\tCOUNT\tFAIL_RATE\tP50_MS\tP95_MS")
 				for _, op := range report.Operations {
 					fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%.1f%%\t%.1f\t%.1f\n",
@@ -82,8 +82,8 @@ func newStatsCmd(app *App) *cobra.Command {
 			}
 
 			if len(report.Cost) > 0 {
-				fmt.Fprintln(app.Streams.Out, "\nCost:")
-				tw := newTabWriter(app.Streams.Out)
+				fmt.Fprintln(a.streams.Out, "\nCost:")
+				tw := newTabWriter(a.streams.Out)
 				fmt.Fprintln(tw, "PROVIDER\tWORKLOAD\tSANDBOXES\tEXECS\tTOTAL_USD\tUSD_PER_EXEC")
 				for _, cost := range report.Cost {
 					perExec := "-"
@@ -100,8 +100,8 @@ func newStatsCmd(app *App) *cobra.Command {
 			}
 
 			if len(report.Strategies) > 0 {
-				fmt.Fprintln(app.Streams.Out, "\nStrategies:")
-				tw := newTabWriter(app.Streams.Out)
+				fmt.Fprintln(a.streams.Out, "\nStrategies:")
+				tw := newTabWriter(a.streams.Out)
 				fmt.Fprintln(tw, "STRATEGY\tCHOSEN\tDECISIONS\tSUCCESSES\tFAILOVERS\tCREATE_P50_MS")
 				for _, s := range report.Strategies {
 					fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%d\t%.1f\n",

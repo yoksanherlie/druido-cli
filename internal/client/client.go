@@ -21,8 +21,8 @@ const (
 	DefaultCreateTimeout  = 300 * time.Second
 	DefaultCommandTimeout = 60.0
 	DefaultRetries        = 2
-	MaxExecTimeoutS       = 24 * 60 * 60
-	NoLimitExecTimeoutMS  = MaxExecTimeoutS * 1000
+	maxExecTimeoutS       = 24 * 60 * 60
+	noLimitExecTimeoutMS  = maxExecTimeoutS * 1000
 )
 
 // Options configures a Druido HTTP client.
@@ -32,7 +32,6 @@ type Options struct {
 	RequestTimeout time.Duration // 0 disables default per-request timeout
 	CreateTimeout  time.Duration // 0 disables create timeout
 	Retries        int
-	HTTPClient     *http.Client
 	UserAgent      string
 }
 
@@ -48,10 +47,6 @@ type Client struct {
 }
 
 func New(opts Options) *Client {
-	hc := opts.HTTPClient
-	if hc == nil {
-		hc = &http.Client{}
-	}
 	ua := opts.UserAgent
 	if ua == "" {
 		ua = "druido-cli"
@@ -62,7 +57,7 @@ func New(opts Options) *Client {
 		requestTimeout: opts.RequestTimeout,
 		createTimeout:  opts.CreateTimeout,
 		retries:        max(0, opts.Retries),
-		httpClient:     hc,
+		httpClient:     &http.Client{},
 		userAgent:      ua,
 	}
 }
@@ -74,18 +69,18 @@ func SecondsToTimeoutS(sec float64) (int, error) {
 	return int(math.Ceil(sec)), nil
 }
 
-func SecondsToExecTimeoutMS(sec float64) (int, error) {
+func secondsToExecTimeoutMS(sec float64) (int, error) {
 	if math.IsNaN(sec) || math.IsInf(sec, 0) || sec < 0 {
 		return 0, &APIError{Code: string(CodeInvalidArgument), Message: "timeout must be a non-negative number of seconds"}
 	}
-	if sec > MaxExecTimeoutS {
+	if sec > maxExecTimeoutS {
 		return 0, &APIError{
 			Code:    string(CodeInvalidArgument),
-			Message: fmt.Sprintf("timeout must be at most %d seconds (24 hours)", MaxExecTimeoutS),
+			Message: fmt.Sprintf("timeout must be at most %d seconds (24 hours)", maxExecTimeoutS),
 		}
 	}
 	if sec == 0 {
-		return NoLimitExecTimeoutMS, nil
+		return noLimitExecTimeoutMS, nil
 	}
 	return max(1, int(math.Ceil(sec*1000))), nil
 }
@@ -327,7 +322,7 @@ func (c *Client) ListSandboxes(ctx context.Context, opts ListSandboxesOptions) (
 	if opts.Limit > 0 {
 		q.Set("limit", strconv.Itoa(opts.Limit))
 	}
-	var out ListSandboxesResponse
+	var out listSandboxesResponse
 	err := c.doJSON(ctx, requestSpec{
 		method:      http.MethodGet,
 		path:        "/v1/sandboxes",
@@ -413,7 +408,7 @@ func (c *Client) prepareExecRequest(opts ExecOptions) (ExecRequest, time.Duratio
 	if opts.Timeout != nil {
 		timeoutSec = *opts.Timeout
 	}
-	ms, err := SecondsToExecTimeoutMS(timeoutSec)
+	ms, err := secondsToExecTimeoutMS(timeoutSec)
 	if err != nil {
 		return ExecRequest{}, 0, false, err
 	}
@@ -497,26 +492,26 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 		return out, nil
 	}
 
-	parser := NewSSEParser()
+	parser := newSSEParser()
 	var stdoutBuf, stderrBuf strings.Builder
 	buf := make([]byte, 4096)
 
-	dispatch := func(events []SSEEvent) (*ExecResult, error) {
+	dispatch := func(events []sseEvent) (*ExecResult, error) {
 		for _, ev := range events {
-			switch ev.Event {
+			switch ev.event {
 			case "stdout", "stderr":
 				var p struct {
 					Data *string `json:"data"`
 				}
-				if err := json.Unmarshal([]byte(ev.Data), &p); err != nil || p.Data == nil {
+				if err := json.Unmarshal([]byte(ev.data), &p); err != nil || p.Data == nil {
 					return nil, &APIError{
 						Code:      "stream_error",
-						Message:   fmt.Sprintf("malformed %s event from server", ev.Event),
+						Message:   fmt.Sprintf("malformed %s event from server", ev.event),
 						RequestID: requestID,
 					}
 				}
 				dst, w := &stdoutBuf, stdoutW
-				if ev.Event == "stderr" {
+				if ev.event == "stderr" {
 					dst, w = &stderrBuf, stderrW
 				}
 				dst.WriteString(*p.Data)
@@ -527,7 +522,7 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 				}
 			case "migrated":
 				var p ExecMigratedEvent
-				if err := json.Unmarshal([]byte(ev.Data), &p); err != nil || p.Provider == "" || p.ComputeGeneration <= 0 {
+				if err := json.Unmarshal([]byte(ev.data), &p); err != nil || p.Provider == "" || p.ComputeGeneration <= 0 {
 					return nil, &APIError{
 						Code:      "stream_error",
 						Message:   "malformed migrated event from server",
@@ -539,7 +534,7 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 				}
 			case "retry":
 				var p ExecRetryEvent
-				if err := json.Unmarshal([]byte(ev.Data), &p); err != nil || p.Provider == "" || p.ComputeGeneration <= 0 {
+				if err := json.Unmarshal([]byte(ev.data), &p); err != nil || p.Provider == "" || p.ComputeGeneration <= 0 {
 					return nil, &APIError{
 						Code:      "stream_error",
 						Message:   "malformed retry event from server",
@@ -557,7 +552,7 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 					ComputeGeneration int      `json:"compute_generation"`
 					Recovered         bool     `json:"recovered"`
 				}
-				if err := json.Unmarshal([]byte(ev.Data), &p); err != nil || p.ExitCode == nil || p.DurationMS == nil {
+				if err := json.Unmarshal([]byte(ev.data), &p); err != nil || p.ExitCode == nil || p.DurationMS == nil {
 					return nil, &APIError{
 						Code:      "stream_error",
 						Message:   "malformed exit event from server",
@@ -574,7 +569,7 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 					Recovered:         p.Recovered,
 				}, nil
 			case "error":
-				return nil, errorFromBody(0, "", requestID, []byte(ev.Data))
+				return nil, errorFromBody(0, "", requestID, []byte(ev.data))
 			}
 		}
 		return nil, nil
@@ -583,7 +578,7 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 	for {
 		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
-			res, err := dispatch(parser.Push(buf[:n]))
+			res, err := dispatch(parser.push(buf[:n]))
 			if err != nil {
 				return ExecResult{}, err
 			}
@@ -593,13 +588,6 @@ func (c *Client) ExecStream(ctx context.Context, id string, opts ExecOptions, st
 		}
 		if readErr != nil {
 			if errors.Is(readErr, io.EOF) {
-				res, err := dispatch(parser.End())
-				if err != nil {
-					return ExecResult{}, err
-				}
-				if res != nil {
-					return *res, nil
-				}
 				return ExecResult{}, &APIError{
 					Code:      "stream_error",
 					Message:   "stream ended before the command finished",
@@ -686,7 +674,7 @@ func (c *Client) ListVolumes(ctx context.Context, opts ListVolumesOptions) ([]Vo
 	if opts.Limit > 0 {
 		q.Set("limit", strconv.Itoa(opts.Limit))
 	}
-	var out ListVolumesResponse
+	var out listVolumesResponse
 	err := c.doJSON(ctx, requestSpec{
 		method:      http.MethodGet,
 		path:        "/v1/volumes",
@@ -740,14 +728,14 @@ func (c *Client) CreateVolumeCheckpoint(ctx context.Context, id, name string) (V
 	err := c.doJSON(ctx, requestSpec{
 		method:      http.MethodPost,
 		path:        volumePath(id) + "/checkpoints",
-		jsonBody:    CreateCheckpointRequest{Name: name},
+		jsonBody:    createCheckpointRequest{Name: name},
 		includeAuth: true,
 	}, &out)
 	return out, err
 }
 
 func (c *Client) ListVolumeCheckpoints(ctx context.Context, id string) ([]VolumeCheckpoint, error) {
-	var out ListVolumeCheckpointsResponse
+	var out listVolumeCheckpointsResponse
 	err := c.doJSON(ctx, requestSpec{
 		method:      http.MethodGet,
 		path:        volumePath(id) + "/checkpoints",
@@ -762,7 +750,7 @@ func (c *Client) ListVolumeFiles(ctx context.Context, id, dir string) ([]VolumeF
 	if dir != "" {
 		q.Set("dir", dir)
 	}
-	var out ListVolumeFilesResponse
+	var out listVolumeFilesResponse
 	err := c.doJSON(ctx, requestSpec{
 		method:      http.MethodGet,
 		path:        volumePath(id) + "/files",

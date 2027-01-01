@@ -7,13 +7,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newProvidersCmd(app *App) *cobra.Command {
+func newProvidersCmd(a *app) *cobra.Command {
 	var window int
 	cmd := &cobra.Command{
 		Use:   "providers",
 		Short: "List configured providers with health, breaker state, capabilities, and rolling stats",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -26,14 +26,14 @@ func newProvidersCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(res)
+			if a.flagJSON {
+				return a.writeJSON(res)
 			}
 			if len(res.Providers) == 0 {
-				fmt.Fprintln(app.Streams.Out, "No providers configured.")
+				fmt.Fprintln(a.streams.Out, "No providers configured.")
 				return nil
 			}
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintln(tw, "PROVIDER\tHEALTH\tBREAKER\tEGRESS_NONE\tDEFAULT_TEMPLATE\tREGIONS")
 			for _, p := range res.Providers {
 				breaker := "-"
@@ -49,11 +49,11 @@ func newProvidersCmd(app *App) *cobra.Command {
 			}
 			for _, p := range res.Providers {
 				for _, w := range p.Warnings {
-					fmt.Fprintf(app.Streams.ErrOut, "Warning (%s): %s\n", p.Name, w)
+					fmt.Fprintf(a.streams.ErrOut, "Warning (%s): %s\n", p.Name, w)
 				}
 			}
 			if res.Telemetry != nil && (res.Telemetry.Dropped > 0 || res.Telemetry.Failed > 0) {
-				fmt.Fprintf(app.Streams.ErrOut, "Telemetry: enqueued=%d written=%d failed=%d dropped=%d queued=%d\n",
+				fmt.Fprintf(a.streams.ErrOut, "Telemetry: enqueued=%d written=%d failed=%d dropped=%d queued=%d\n",
 					res.Telemetry.Enqueued, res.Telemetry.Written, res.Telemetry.Failed, res.Telemetry.Dropped, res.Telemetry.Queued)
 			}
 			return nil

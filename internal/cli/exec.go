@@ -12,7 +12,7 @@ import (
 
 // runExec executes opts against sandboxID (streaming SSE unless noStream or --json),
 // writes collected output in --no-stream mode, and returns the ExecResult.
-func (a *App) runExec(ctx context.Context, c *client.Client, sandboxID string, opts client.ExecOptions, noStream bool) (client.ExecResult, error) {
+func (a *app) runExec(ctx context.Context, c *client.Client, sandboxID string, opts client.ExecOptions, noStream bool) (client.ExecResult, error) {
 	if noStream || a.flagJSON {
 		res, err := c.Exec(ctx, sandboxID, opts)
 		if err != nil {
@@ -20,32 +20,32 @@ func (a *App) runExec(ctx context.Context, c *client.Client, sandboxID string, o
 		}
 		if !a.flagJSON {
 			if res.Recovered {
-				fmt.Fprintf(a.Streams.ErrOut, "[druido] sandbox recovered on %s (generation %d)\n", res.Provider, res.ComputeGeneration)
+				fmt.Fprintf(a.streams.ErrOut, "[druido] sandbox recovered on %s (generation %d)\n", res.Provider, res.ComputeGeneration)
 			}
-			fmt.Fprint(a.Streams.Out, res.Stdout)
-			fmt.Fprint(a.Streams.ErrOut, res.Stderr)
+			fmt.Fprint(a.streams.Out, res.Stdout)
+			fmt.Fprint(a.streams.ErrOut, res.Stderr)
 		}
 		return res, nil
 	}
 	opts.OnMigrated = func(ev client.ExecMigratedEvent) {
-		fmt.Fprintf(a.Streams.ErrOut, "[druido] sandbox migrated: %s -> %s (generation %d)\n",
+		fmt.Fprintf(a.streams.ErrOut, "[druido] sandbox migrated: %s -> %s (generation %d)\n",
 			ev.PreviousProvider, ev.Provider, ev.ComputeGeneration)
 	}
 	opts.OnRetry = func(ev client.ExecRetryEvent) {
-		fmt.Fprintf(a.Streams.ErrOut, "[druido] retrying idempotent exec: %s -> %s (generation %d, reason=%s, checkpoint_restored=%t)\n",
+		fmt.Fprintf(a.streams.ErrOut, "[druido] retrying idempotent exec: %s -> %s (generation %d, reason=%s, checkpoint_restored=%t)\n",
 			ev.PreviousProvider, ev.Provider, ev.ComputeGeneration, ev.Reason, ev.CheckpointRestored)
 	}
-	res, err := c.ExecStream(ctx, sandboxID, opts, a.Streams.Out, a.Streams.ErrOut)
+	res, err := c.ExecStream(ctx, sandboxID, opts, a.streams.Out, a.streams.ErrOut)
 	if err != nil {
 		return client.ExecResult{}, err
 	}
 	if res.Recovered {
-		fmt.Fprintf(a.Streams.ErrOut, "[druido] sandbox recovered on %s (generation %d)\n", res.Provider, res.ComputeGeneration)
+		fmt.Fprintf(a.streams.ErrOut, "[druido] sandbox recovered on %s (generation %d)\n", res.Provider, res.ComputeGeneration)
 	}
 	return res, nil
 }
 
-func newExecCmd(app *App) *cobra.Command {
+func newExecCmd(a *app) *cobra.Command {
 	var (
 		shell      string
 		cwd        string
@@ -70,11 +70,11 @@ func newExecCmd(app *App) *cobra.Command {
 				v := timeout
 				timeoutPtr = &v
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
-			res, err := app.runExec(cmd.Context(), c, args[0], client.ExecOptions{
+			res, err := a.runExec(cmd.Context(), c, args[0], client.ExecOptions{
 				Cmd:        strings.Join(args[1:], " "),
 				Shell:      client.CommandShell(shell),
 				Env:        envMap,
@@ -86,13 +86,13 @@ func newExecCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				if err := app.writeJSON(res); err != nil {
+			if a.flagJSON {
+				if err := a.writeJSON(res); err != nil {
 					return err
 				}
 			}
 			if res.ExitCode != 0 {
-				return &ExitError{Code: res.ExitCode}
+				return &exitError{code: res.ExitCode}
 			}
 			return nil
 		},
