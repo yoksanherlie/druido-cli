@@ -125,8 +125,8 @@ func TestRetriesOnlyIdempotentGET(t *testing.T) {
 		Retries:        2,
 		RequestTimeout: 5 * time.Second,
 		CreateTimeout:  5 * time.Second,
-		HTTPClient:     &http.Client{Transport: rt},
 	})
+	c.httpClient = &http.Client{Transport: rt}
 
 	h, err := c.Health(context.Background())
 	if err != nil || h.Status != "ok" {

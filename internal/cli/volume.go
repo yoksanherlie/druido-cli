@@ -10,34 +10,34 @@ import (
 	"github.com/yoksanherlie/druido-cli/internal/client"
 )
 
-func newVolumeCmd(app *App) *cobra.Command {
+func newVolumeCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "volume",
 		Aliases: []string{"vol"},
 		Short:   "Create, inspect, sync, checkpoint, fork, and manage persistent volumes",
 	}
 	cmd.AddCommand(
-		newVolumeCreateCmd(app),
-		newVolumeListCmd(app),
-		newVolumeGetCmd(app),
-		newVolumeDeleteCmd(app),
-		newVolumeSyncCmd(app),
-		newVolumeCheckpointCmd(app),
-		newVolumeForkCmd(app),
-		newVolumeFilesCmd(app),
+		newVolumeCreateCmd(a),
+		newVolumeListCmd(a),
+		newVolumeGetCmd(a),
+		newVolumeDeleteCmd(a),
+		newVolumeSyncCmd(a),
+		newVolumeCheckpointCmd(a),
+		newVolumeForkCmd(a),
+		newVolumeFilesCmd(a),
 	)
 	return cmd
 }
 
-func (a *App) printVolume(vol client.Volume, quiet bool) error {
+func (a *app) printVolume(vol client.Volume, quiet bool) error {
 	if a.flagJSON {
 		return a.writeJSON(vol)
 	}
 	if quiet {
-		fmt.Fprintln(a.Streams.Out, vol.ID)
+		fmt.Fprintln(a.streams.Out, vol.ID)
 		return nil
 	}
-	tw := newTabWriter(a.Streams.Out)
+	tw := newTabWriter(a.streams.Out)
 	fmt.Fprintf(tw, "ID:\t%s\n", vol.ID)
 	if vol.Name != "" {
 		fmt.Fprintf(tw, "Name:\t%s\n", vol.Name)
@@ -109,7 +109,7 @@ func (f *volumeCreateFlags) buildRequest(fromVolumeID, fromCheckpoint string) (c
 	}, nil
 }
 
-func newVolumeCreateCmd(app *App) *cobra.Command {
+func newVolumeCreateCmd(a *app) *cobra.Command {
 	var vf volumeCreateFlags
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -119,7 +119,7 @@ func newVolumeCreateCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -127,14 +127,14 @@ func newVolumeCreateCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return app.printVolume(vol, vf.quiet)
+			return a.printVolume(vol, vf.quiet)
 		},
 	}
 	vf.register(cmd)
 	return cmd
 }
 
-func newVolumeForkCmd(app *App) *cobra.Command {
+func newVolumeForkCmd(a *app) *cobra.Command {
 	var (
 		vf         volumeCreateFlags
 		checkpoint string
@@ -148,7 +148,7 @@ func newVolumeForkCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -156,7 +156,7 @@ func newVolumeForkCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return app.printVolume(vol, vf.quiet)
+			return a.printVolume(vol, vf.quiet)
 		},
 	}
 	vf.register(cmd)
@@ -164,7 +164,7 @@ func newVolumeForkCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newVolumeListCmd(app *App) *cobra.Command {
+func newVolumeListCmd(a *app) *cobra.Command {
 	var (
 		backend string
 		state   string
@@ -176,7 +176,7 @@ func newVolumeListCmd(app *App) *cobra.Command {
 		Aliases: []string{"ls"},
 		Short:   "List persistent volumes",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -188,23 +188,23 @@ func newVolumeListCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
+			if a.flagJSON {
 				if items == nil {
 					items = []client.Volume{}
 				}
-				return app.writeJSON(items)
+				return a.writeJSON(items)
 			}
 			if quiet {
 				for _, v := range items {
-					fmt.Fprintln(app.Streams.Out, v.ID)
+					fmt.Fprintln(a.streams.Out, v.ID)
 				}
 				return nil
 			}
 			if len(items) == 0 {
-				fmt.Fprintln(app.Streams.Out, "No volumes found.")
+				fmt.Fprintln(a.streams.Out, "No volumes found.")
 				return nil
 			}
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintln(tw, "ID\tNAME\tSTATE\tBACKEND\tREGION\tSOURCE\tATTACHED\tEPOCH\tDIRTY")
 			for _, v := range items {
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%t\n",
@@ -221,14 +221,14 @@ func newVolumeListCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newVolumeGetCmd(app *App) *cobra.Command {
+func newVolumeGetCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:     "get <volume-id>",
 		Aliases: []string{"info"},
 		Short:   "Get detailed status and attachment info for a volume",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -236,12 +236,12 @@ func newVolumeGetCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return app.printVolume(vol, false)
+			return a.printVolume(vol, false)
 		},
 	}
 }
 
-func newVolumeDeleteCmd(app *App) *cobra.Command {
+func newVolumeDeleteCmd(a *app) *cobra.Command {
 	var (
 		force     bool
 		missingOK bool
@@ -252,7 +252,7 @@ func newVolumeDeleteCmd(app *App) *cobra.Command {
 		Short:   "Delete one or more persistent volumes",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -263,11 +263,11 @@ func newVolumeDeleteCmd(app *App) *cobra.Command {
 				}
 				deleted = append(deleted, id)
 			}
-			if app.flagJSON {
-				return app.writeJSON(map[string]any{"deleted": deleted})
+			if a.flagJSON {
+				return a.writeJSON(map[string]any{"deleted": deleted})
 			}
 			for _, id := range deleted {
-				fmt.Fprintf(app.Streams.Out, "Deleted %s\n", id)
+				fmt.Fprintf(a.streams.Out, "Deleted %s\n", id)
 			}
 			return nil
 		},
@@ -277,13 +277,13 @@ func newVolumeDeleteCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newVolumeSyncCmd(app *App) *cobra.Command {
+func newVolumeSyncCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "sync <volume-id>",
 		Short: "Flush and mark a volume synced",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -291,12 +291,12 @@ func newVolumeSyncCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return app.printVolume(vol, false)
+			return a.printVolume(vol, false)
 		},
 	}
 }
 
-func newVolumeCheckpointCmd(app *App) *cobra.Command {
+func newVolumeCheckpointCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "checkpoint",
 		Aliases: []string{"chk"},
@@ -308,7 +308,7 @@ func newVolumeCheckpointCmd(app *App) *cobra.Command {
 			Short: "Create a named checkpoint for a volume",
 			Args:  cobra.ExactArgs(2),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				c, _, err := app.client()
+				c, _, err := a.client()
 				if err != nil {
 					return err
 				}
@@ -316,10 +316,10 @@ func newVolumeCheckpointCmd(app *App) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if app.flagJSON {
-					return app.writeJSON(chk)
+				if a.flagJSON {
+					return a.writeJSON(chk)
 				}
-				tw := newTabWriter(app.Streams.Out)
+				tw := newTabWriter(a.streams.Out)
 				fmt.Fprintf(tw, "ID:\t%s\n", chk.ID)
 				fmt.Fprintf(tw, "Volume:\t%s\n", chk.VolumeID)
 				fmt.Fprintf(tw, "Name:\t%s\n", chk.Name)
@@ -333,7 +333,7 @@ func newVolumeCheckpointCmd(app *App) *cobra.Command {
 			Short:   "List checkpoints of a volume",
 			Args:    cobra.ExactArgs(1),
 			RunE: func(cmd *cobra.Command, args []string) error {
-				c, _, err := app.client()
+				c, _, err := a.client()
 				if err != nil {
 					return err
 				}
@@ -341,17 +341,17 @@ func newVolumeCheckpointCmd(app *App) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if app.flagJSON {
+				if a.flagJSON {
 					if items == nil {
 						items = []client.VolumeCheckpoint{}
 					}
-					return app.writeJSON(items)
+					return a.writeJSON(items)
 				}
 				if len(items) == 0 {
-					fmt.Fprintln(app.Streams.Out, "No checkpoints found.")
+					fmt.Fprintln(a.streams.Out, "No checkpoints found.")
 					return nil
 				}
-				tw := newTabWriter(app.Streams.Out)
+				tw := newTabWriter(a.streams.Out)
 				fmt.Fprintln(tw, "ID\tNAME\tCREATED")
 				for _, chk := range items {
 					fmt.Fprintf(tw, "%s\t%s\t%s\n", chk.ID, chk.Name, chk.CreatedAt.UTC().Format(time.RFC3339))
@@ -363,21 +363,21 @@ func newVolumeCheckpointCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newVolumeFilesCmd(app *App) *cobra.Command {
+func newVolumeFilesCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "files",
 		Aliases: []string{"fs"},
 		Short:   "List, read, and write files directly inside a volume",
 	}
 	cmd.AddCommand(
-		newVolumeFilesListCmd(app),
-		newVolumeFilesReadCmd(app),
-		newVolumeFilesWriteCmd(app),
+		newVolumeFilesListCmd(a),
+		newVolumeFilesReadCmd(a),
+		newVolumeFilesWriteCmd(a),
 	)
 	return cmd
 }
 
-func newVolumeFilesListCmd(app *App) *cobra.Command {
+func newVolumeFilesListCmd(a *app) *cobra.Command {
 	var dirFlag string
 	cmd := &cobra.Command{
 		Use:     "list <volume-id> [dir]",
@@ -389,7 +389,7 @@ func newVolumeFilesListCmd(app *App) *cobra.Command {
 			if len(args) == 2 {
 				dir = args[1]
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -397,17 +397,17 @@ func newVolumeFilesListCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
+			if a.flagJSON {
 				if entries == nil {
 					entries = []client.VolumeFileEntry{}
 				}
-				return app.writeJSON(entries)
+				return a.writeJSON(entries)
 			}
 			if len(entries) == 0 {
-				fmt.Fprintln(app.Streams.Out, "No files found.")
+				fmt.Fprintln(a.streams.Out, "No files found.")
 				return nil
 			}
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintln(tw, "TYPE\tSIZE\tMODIFIED\tPATH")
 			for _, e := range entries {
 				kind := "file"
@@ -427,7 +427,7 @@ func newVolumeFilesListCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newVolumeFilesReadCmd(app *App) *cobra.Command {
+func newVolumeFilesReadCmd(a *app) *cobra.Command {
 	var outputPath string
 	cmd := &cobra.Command{
 		Use:     "read <volume-id> <remote-path>",
@@ -435,7 +435,7 @@ func newVolumeFilesReadCmd(app *App) *cobra.Command {
 		Short:   "Download a file directly from a volume to stdout or a local path",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -444,7 +444,7 @@ func newVolumeFilesReadCmd(app *App) *cobra.Command {
 				return err
 			}
 			defer rc.Close()
-			return app.writeStreamToDest(rc, outputPath, map[string]any{
+			return a.writeStreamToDest(rc, outputPath, map[string]any{
 				"volume_id": args[0],
 				"path":      args[1],
 			}, args[0]+":"+args[1])
@@ -454,7 +454,7 @@ func newVolumeFilesReadCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newVolumeFilesWriteCmd(app *App) *cobra.Command {
+func newVolumeFilesWriteCmd(a *app) *cobra.Command {
 	var inputPath string
 	cmd := &cobra.Command{
 		Use:     "write <volume-id> <remote-path>",
@@ -462,27 +462,27 @@ func newVolumeFilesWriteCmd(app *App) *cobra.Command {
 		Short:   "Upload a local file or stdin directly into a volume",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			src, closeSrc, err := app.openInputSource(inputPath)
+			src, closeSrc, err := a.openInputSource(inputPath)
 			if err != nil {
 				return err
 			}
 			defer closeSrc()
 
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
 			if err := c.WriteVolumeFile(cmd.Context(), args[0], args[1], src); err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(map[string]any{
+			if a.flagJSON {
+				return a.writeJSON(map[string]any{
 					"volume_id": args[0],
 					"path":      args[1],
 					"written":   true,
 				})
 			}
-			fmt.Fprintf(app.Streams.Out, "Wrote %s:%s\n", args[0], args[1])
+			fmt.Fprintf(a.streams.Out, "Wrote %s:%s\n", args[0], args[1])
 			return nil
 		},
 	}

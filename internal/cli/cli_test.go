@@ -106,23 +106,6 @@ func TestCLIAuthSandboxRunFilesProvidersStats(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(resp)
 
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/sandboxes":
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"sandboxes": []any{sbPayload}})
-
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/sandboxes/sbx_cli123":
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(sbPayload)
-
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/sandboxes/sbx_cli123/timeout":
-			w.Header().Set("Content-Type", "application/json")
-			out := map[string]any{}
-			for k, v := range sbPayload {
-				out[k] = v
-			}
-			out["timeout_s"] = 600
-			_ = json.NewEncoder(w).Encode(out)
-
 		case r.Method == http.MethodDelete && r.URL.Path == "/v1/sandboxes/sbx_cli123":
 			mu.Lock()
 			deleted = append(deleted, "sbx_cli123")

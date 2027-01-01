@@ -31,8 +31,8 @@ func TestSaveLoadPermissionsAndPrecedence(t *testing.T) {
 	}
 
 	// File values take effect when env and flags are unset.
-	t.Setenv(EnvAPIKey, "")
-	t.Setenv(EnvBaseURL, "")
+	t.Setenv(envAPIKey, "")
+	t.Setenv(envBaseURL, "")
 	res, err := Resolve(Overrides{ConfigPath: cfgPath})
 	if err != nil {
 		t.Fatalf("Resolve(file): %v", err)
@@ -48,8 +48,8 @@ func TestSaveLoadPermissionsAndPrecedence(t *testing.T) {
 	}
 
 	// Env overrides config file.
-	t.Setenv(EnvAPIKey, "drd_env_key")
-	t.Setenv(EnvBaseURL, "https://env.example.com///")
+	t.Setenv(envAPIKey, "drd_env_key")
+	t.Setenv(envBaseURL, "https://env.example.com///")
 	res, err = Resolve(Overrides{ConfigPath: cfgPath})
 	if err != nil {
 		t.Fatalf("Resolve(env): %v", err)

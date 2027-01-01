@@ -174,26 +174,26 @@ func writePortabilityFields(w io.Writer, sb client.Sandbox) {
 	}
 }
 
-func newSandboxCmd(app *App) *cobra.Command {
+func newSandboxCmd(a *app) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "sandbox",
 		Aliases: []string{"sbx"},
 		Short:   "Create, inspect, list, and manage sandboxes",
 	}
 	cmd.AddCommand(
-		newSandboxCreateCmd(app),
-		newSandboxListCmd(app),
-		newSandboxGetCmd(app),
-		newSandboxTimeoutCmd(app),
-		newSandboxMigrateCmd(app),
-		newSandboxRecoverCmd(app),
-		newSandboxDeleteCmd(app),
-		newExecCmd(app),
+		newSandboxCreateCmd(a),
+		newSandboxListCmd(a),
+		newSandboxGetCmd(a),
+		newSandboxTimeoutCmd(a),
+		newSandboxMigrateCmd(a),
+		newSandboxRecoverCmd(a),
+		newSandboxDeleteCmd(a),
+		newExecCmd(a),
 	)
 	return cmd
 }
 
-func newSandboxCreateCmd(app *App) *cobra.Command {
+func newSandboxCreateCmd(a *app) *cobra.Command {
 	var (
 		cf    createFlags
 		quiet bool
@@ -206,7 +206,7 @@ func newSandboxCreateCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -214,14 +214,14 @@ func newSandboxCreateCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(res)
+			if a.flagJSON {
+				return a.writeJSON(res)
 			}
 			if quiet {
-				fmt.Fprintln(app.Streams.Out, res.ID)
+				fmt.Fprintln(a.streams.Out, res.ID)
 				return nil
 			}
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintf(tw, "ID:\t%s\n", res.ID)
 			fmt.Fprintf(tw, "Provider:\t%s\n", res.Provider)
 			if res.Region != "" {
@@ -242,7 +242,7 @@ func newSandboxCreateCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newSandboxListCmd(app *App) *cobra.Command {
+func newSandboxListCmd(a *app) *cobra.Command {
 	var (
 		state    string
 		provider string
@@ -254,7 +254,7 @@ func newSandboxListCmd(app *App) *cobra.Command {
 		Aliases: []string{"ls"},
 		Short:   "List sandboxes",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -266,24 +266,24 @@ func newSandboxListCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
+			if a.flagJSON {
 				if items == nil {
 					items = []client.Sandbox{}
 				}
-				return app.writeJSON(items)
+				return a.writeJSON(items)
 			}
 			if quiet {
 				for _, sb := range items {
-					fmt.Fprintln(app.Streams.Out, sb.ID)
+					fmt.Fprintln(a.streams.Out, sb.ID)
 				}
 				return nil
 			}
 			if len(items) == 0 {
-				fmt.Fprintln(app.Streams.Out, "No sandboxes found.")
+				fmt.Fprintln(a.streams.Out, "No sandboxes found.")
 				return nil
 			}
 			now := time.Now().UTC()
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintln(tw, "ID\tSTATE\tPROVIDER\tGEN\tTEMPLATE\tSIZE\tEGRESS\tMOUNTS\tEXPIRES")
 			for _, sb := range items {
 				exp := "-"
@@ -313,14 +313,14 @@ func newSandboxListCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newSandboxGetCmd(app *App) *cobra.Command {
+func newSandboxGetCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:     "get <sandbox-id>",
 		Aliases: []string{"info"},
 		Short:   "Get detailed status and metadata for a sandbox",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -328,10 +328,10 @@ func newSandboxGetCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(sb)
+			if a.flagJSON {
+				return a.writeJSON(sb)
 			}
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintf(tw, "ID:\t%s\n", sb.ID)
 			fmt.Fprintf(tw, "State:\t%s\n", sb.State)
 			fmt.Fprintf(tw, "Provider:\t%s\n", sb.Provider)
@@ -361,7 +361,7 @@ func newSandboxGetCmd(app *App) *cobra.Command {
 	}
 }
 
-func newSandboxTimeoutCmd(app *App) *cobra.Command {
+func newSandboxTimeoutCmd(a *app) *cobra.Command {
 	return &cobra.Command{
 		Use:   "timeout <sandbox-id> <seconds>",
 		Short: "Reset a sandbox's remaining lifetime (in seconds from now)",
@@ -371,7 +371,7 @@ func newSandboxTimeoutCmd(app *App) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("invalid timeout %q: %w", args[1], err)
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -379,17 +379,17 @@ func newSandboxTimeoutCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(sb)
+			if a.flagJSON {
+				return a.writeJSON(sb)
 			}
-			fmt.Fprintf(app.Streams.Out, "Updated %s timeout to %ds (expires %s)\n",
+			fmt.Fprintf(a.streams.Out, "Updated %s timeout to %ds (expires %s)\n",
 				sb.ID, sb.TimeoutS, sb.ExpiresAt.UTC().Format(time.RFC3339))
 			return nil
 		},
 	}
 }
 
-func newSandboxMigrateCmd(app *App) *cobra.Command {
+func newSandboxMigrateCmd(a *app) *cobra.Command {
 	var (
 		providers      []string
 		region         string
@@ -412,7 +412,7 @@ func newSandboxMigrateCmd(app *App) *cobra.Command {
 				v := excludeCurrent
 				req.ExcludeCurrent = &v
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -420,10 +420,10 @@ func newSandboxMigrateCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(res)
+			if a.flagJSON {
+				return a.writeJSON(res)
 			}
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintf(tw, "ID:\t%s\n", res.Sandbox.ID)
 			fmt.Fprintf(tw, "Previous:\t%s\n", res.PreviousProvider)
 			fmt.Fprintf(tw, "Provider:\t%s\n", res.Sandbox.Provider)
@@ -447,7 +447,7 @@ func newSandboxMigrateCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newSandboxRecoverCmd(app *App) *cobra.Command {
+func newSandboxRecoverCmd(a *app) *cobra.Command {
 	var (
 		providers         []string
 		region            string
@@ -473,7 +473,7 @@ func newSandboxRecoverCmd(app *App) *cobra.Command {
 				}
 				req.TimeoutS = &ts
 			}
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -481,10 +481,10 @@ func newSandboxRecoverCmd(app *App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if app.flagJSON {
-				return app.writeJSON(res)
+			if a.flagJSON {
+				return a.writeJSON(res)
 			}
-			tw := newTabWriter(app.Streams.Out)
+			tw := newTabWriter(a.streams.Out)
 			fmt.Fprintf(tw, "ID:\t%s\n", res.Sandbox.ID)
 			fmt.Fprintf(tw, "Provider:\t%s\n", res.Sandbox.Provider)
 			if res.Sandbox.Region != "" {
@@ -506,7 +506,7 @@ func newSandboxRecoverCmd(app *App) *cobra.Command {
 	return cmd
 }
 
-func newSandboxDeleteCmd(app *App) *cobra.Command {
+func newSandboxDeleteCmd(a *app) *cobra.Command {
 	var missingOK bool
 	cmd := &cobra.Command{
 		Use:     "delete <sandbox-id> [sandbox-id...]",
@@ -514,7 +514,7 @@ func newSandboxDeleteCmd(app *App) *cobra.Command {
 		Short:   "Destroy one or more sandboxes",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, _, err := app.client()
+			c, _, err := a.client()
 			if err != nil {
 				return err
 			}
@@ -525,11 +525,11 @@ func newSandboxDeleteCmd(app *App) *cobra.Command {
 				}
 				deleted = append(deleted, id)
 			}
-			if app.flagJSON {
-				return app.writeJSON(map[string]any{"deleted": deleted})
+			if a.flagJSON {
+				return a.writeJSON(map[string]any{"deleted": deleted})
 			}
 			for _, id := range deleted {
-				fmt.Fprintf(app.Streams.Out, "Deleted %s\n", id)
+				fmt.Fprintf(a.streams.Out, "Deleted %s\n", id)
 			}
 			return nil
 		},

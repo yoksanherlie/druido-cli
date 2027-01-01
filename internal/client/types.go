@@ -13,7 +13,7 @@ const (
 	ErrorClassUserError     ErrorClass = "user_error"
 )
 
-var AllErrorClasses = []ErrorClass{
+var allErrorClasses = []ErrorClass{
 	ErrorClassProviderError,
 	ErrorClassTimeout,
 	ErrorClassRouterError,
@@ -29,7 +29,7 @@ const (
 	StrategyReliable RoutingStrategy = "reliable"
 )
 
-var AllRoutingStrategies = []RoutingStrategy{
+var allRoutingStrategies = []RoutingStrategy{
 	StrategyPriority,
 	StrategyCheapest,
 	StrategyFastest,
@@ -44,7 +44,7 @@ const (
 	StateEnded   SandboxState = "ended"
 )
 
-var AllSandboxStates = []SandboxState{
+var allSandboxStates = []SandboxState{
 	StateRunning,
 	StateStopped,
 	StateEnded,
@@ -58,7 +58,7 @@ const (
 	SizeFitOff    SizeFit = "off"
 )
 
-var AllSizeFits = []SizeFit{
+var allSizeFits = []SizeFit{
 	SizeFitDemote,
 	SizeFitStrict,
 	SizeFitOff,
@@ -73,7 +73,7 @@ const (
 	SizeSourceAssumed  SizeSource = "assumed"
 )
 
-var AllSizeSources = []SizeSource{
+var allSizeSources = []SizeSource{
 	SizeSourceRequest,
 	SizeSourceProvider,
 	SizeSourceConfig,
@@ -87,7 +87,7 @@ const (
 	EgressNone  NetworkEgress = "none"
 )
 
-var AllNetworkEgress = []NetworkEgress{
+var allNetworkEgress = []NetworkEgress{
 	EgressAllow,
 	EgressNone,
 }
@@ -102,7 +102,7 @@ const (
 	EndReasonMigrated    EndReason = "migrated"
 )
 
-var AllEndReasons = []EndReason{
+var allEndReasons = []EndReason{
 	EndReasonDeleted,
 	EndReasonExpired,
 	EndReasonUnreachable,
@@ -118,7 +118,7 @@ const (
 	ShellAuto CommandShell = "auto"
 )
 
-var AllCommandShells = []CommandShell{
+var allCommandShells = []CommandShell{
 	ShellSh,
 	ShellBash,
 	ShellAuto,
@@ -136,13 +136,12 @@ const (
 	OpDestroy         OpType = "destroy"
 	OpVolumeCreate    OpType = "volume_create"
 	OpVolumeDelete    OpType = "volume_delete"
-	OpVolumeMount     OpType = "volume_mount"
 	OpVolumeSync      OpType = "volume_sync"
 	OpSandboxMigrate  OpType = "sandbox_migrate"
 	OpSandboxFailover OpType = "sandbox_failover"
 )
 
-var AllOpTypes = []OpType{
+var allOpTypes = []OpType{
 	OpCreate,
 	OpExec,
 	OpReadFile,
@@ -152,7 +151,6 @@ var AllOpTypes = []OpType{
 	OpDestroy,
 	OpVolumeCreate,
 	OpVolumeDelete,
-	OpVolumeMount,
 	OpVolumeSync,
 	OpSandboxMigrate,
 	OpSandboxFailover,
@@ -167,7 +165,7 @@ const (
 	VolumeStateDeleted  VolumeState = "deleted"
 )
 
-var AllVolumeStates = []VolumeState{
+var allVolumeStates = []VolumeState{
 	VolumeStateCreating,
 	VolumeStateReady,
 	VolumeStateDeleting,
@@ -182,7 +180,7 @@ const (
 	MountModeRWShared    MountMode = "rw_shared"
 )
 
-var AllMountModes = []MountMode{
+var allMountModes = []MountMode{
 	MountModeRWExclusive,
 	MountModeRO,
 	MountModeRWShared,
@@ -195,7 +193,7 @@ const (
 	CredentialSourceBYOK    CredentialSource = "byok"
 )
 
-var AllCredentialSources = []CredentialSource{
+var allCredentialSources = []CredentialSource{
 	CredentialSourceManaged,
 	CredentialSourceBYOK,
 }
@@ -207,7 +205,7 @@ const (
 	ColdWarmOpExec   ColdWarmOp = "exec"
 )
 
-var AllColdWarmOps = []ColdWarmOp{
+var allColdWarmOps = []ColdWarmOp{
 	ColdWarmOpCreate,
 	ColdWarmOpExec,
 }
@@ -221,7 +219,7 @@ const (
 	GroupByLabel        GroupByDimension = "label"
 )
 
-var AllGroupByDimensions = []GroupByDimension{
+var allGroupByDimensions = []GroupByDimension{
 	GroupByProvider,
 	GroupByRegion,
 	GroupByWorkloadType,
@@ -236,7 +234,7 @@ const (
 	ProviderHealthUnknown ProviderHealth = "unknown"
 )
 
-var AllProviderHealths = []ProviderHealth{
+var allProviderHealths = []ProviderHealth{
 	ProviderHealthOK,
 	ProviderHealthError,
 	ProviderHealthUnknown,
@@ -250,7 +248,7 @@ const (
 	BreakerHalfOpen BreakerState = "half_open"
 )
 
-var AllBreakerStates = []BreakerState{
+var allBreakerStates = []BreakerState{
 	BreakerClosed,
 	BreakerOpen,
 	BreakerHalfOpen,
@@ -404,7 +402,7 @@ type CreateSandboxResponse struct {
 	Cold    bool           `json:"cold"`
 }
 
-type ListSandboxesResponse struct {
+type listSandboxesResponse struct {
 	Sandboxes []Sandbox `json:"sandboxes"`
 }
 
@@ -473,7 +471,7 @@ type ExecRetryEvent struct {
 	CheckpointRestored bool   `json:"checkpoint_restored"`
 }
 
-type ExecExitEvent struct {
+type execExitEvent struct {
 	ExitCode          int     `json:"exit_code"`
 	DurationMS        float64 `json:"duration_ms"`
 	Provider          string  `json:"provider,omitempty"`
@@ -641,7 +639,7 @@ type CreateVolumeRequest struct {
 	FromCheckpoint string            `json:"from_checkpoint,omitempty"`
 }
 
-type ListVolumesResponse struct {
+type listVolumesResponse struct {
 	Volumes []Volume `json:"volumes"`
 }
 
@@ -652,11 +650,11 @@ type VolumeCheckpoint struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-type CreateCheckpointRequest struct {
+type createCheckpointRequest struct {
 	Name string `json:"name"`
 }
 
-type ListVolumeCheckpointsResponse struct {
+type listVolumeCheckpointsResponse struct {
 	Checkpoints []VolumeCheckpoint `json:"checkpoints"`
 }
 
@@ -667,6 +665,6 @@ type VolumeFileEntry struct {
 	ModTime *time.Time `json:"mod_time,omitempty"`
 }
 
-type ListVolumeFilesResponse struct {
+type listVolumeFilesResponse struct {
 	Entries []VolumeFileEntry `json:"entries"`
 }

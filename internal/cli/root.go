@@ -33,18 +33,18 @@ func DefaultIOStreams() IOStreams {
 	return IOStreams{In: os.Stdin, Out: os.Stdout, ErrOut: os.Stderr}
 }
 
-// ExitError signals a specific process exit code (e.g. forwarding a remote command's exit code).
-type ExitError struct {
-	Code int
+// exitError signals a specific process exit code (e.g. forwarding a remote command's exit code).
+type exitError struct {
+	code int
 }
 
-func (e *ExitError) Error() string {
-	return fmt.Sprintf("exit status %d", e.Code)
+func (e *exitError) Error() string {
+	return fmt.Sprintf("exit status %d", e.code)
 }
 
-// App holds shared persistent flags, I/O streams, and client wiring.
-type App struct {
-	Streams IOStreams
+// app holds shared persistent flags, I/O streams, and client wiring.
+type app struct {
+	streams IOStreams
 
 	flagConfig         string
 	flagAPIKey         string
@@ -55,7 +55,7 @@ type App struct {
 	rootCmd *cobra.Command
 }
 
-func (a *App) resolveConfig() (config.Resolved, error) {
+func (a *app) resolveConfig() (config.Resolved, error) {
 	return config.Resolve(config.Overrides{
 		ConfigPath:        a.flagConfig,
 		APIKey:            a.flagAPIKey,
@@ -65,7 +65,7 @@ func (a *App) resolveConfig() (config.Resolved, error) {
 	})
 }
 
-func (a *App) client() (*client.Client, config.Resolved, error) {
+func (a *app) client() (*client.Client, config.Resolved, error) {
 	cfg, err := a.resolveConfig()
 	if err != nil {
 		return nil, config.Resolved{}, err
@@ -88,15 +88,15 @@ func (a *App) client() (*client.Client, config.Resolved, error) {
 	return c, cfg, nil
 }
 
-func (a *App) writeJSON(v any) error {
-	enc := json.NewEncoder(a.Streams.Out)
+func (a *app) writeJSON(v any) error {
+	enc := json.NewEncoder(a.streams.Out)
 	enc.SetIndent("", "  ")
 	return enc.Encode(v)
 }
 
-// NewRootCmd constructs the complete `druido` Cobra command tree.
-func NewRootCmd(streams IOStreams) *cobra.Command {
-	app := &App{Streams: streams}
+// newRootCmd constructs the complete `druido` Cobra command tree.
+func newRootCmd(streams IOStreams) *cobra.Command {
+	a := &app{streams: streams}
 
 	cmd := &cobra.Command{
 		Use:   "druido",
@@ -106,29 +106,29 @@ func NewRootCmd(streams IOStreams) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	app.rootCmd = cmd
+	a.rootCmd = cmd
 	cmd.SetIn(streams.In)
 	cmd.SetOut(streams.Out)
 	cmd.SetErr(streams.ErrOut)
 
 	pf := cmd.PersistentFlags()
-	pf.StringVar(&app.flagConfig, "config", "", "Path to config file (default ~/.config/druido/config.yaml)")
-	pf.StringVar(&app.flagAPIKey, "api-key", "", "Druido API key (overrides DRUIDO_API_KEY and config)")
-	pf.StringVar(&app.flagBaseURL, "base-url", "", "Druido API base URL (overrides DRUIDO_BASE_URL and config)")
-	pf.Float64Var(&app.flagRequestTimeout, "request-timeout", config.DefaultRequestTimeout, "HTTP request timeout in seconds (0 disables)")
-	pf.BoolVar(&app.flagJSON, "json", false, "Output machine-readable JSON")
+	pf.StringVar(&a.flagConfig, "config", "", "Path to config file (default ~/.config/druido/config.yaml)")
+	pf.StringVar(&a.flagAPIKey, "api-key", "", "Druido API key (overrides DRUIDO_API_KEY and config)")
+	pf.StringVar(&a.flagBaseURL, "base-url", "", "Druido API base URL (overrides DRUIDO_BASE_URL and config)")
+	pf.Float64Var(&a.flagRequestTimeout, "request-timeout", config.DefaultRequestTimeout, "HTTP request timeout in seconds (0 disables)")
+	pf.BoolVar(&a.flagJSON, "json", false, "Output machine-readable JSON")
 
 	cmd.AddCommand(
-		newAuthCmd(app),
-		newSandboxCmd(app),
-		newVolumeCmd(app),
-		newExecCmd(app),
-		newRunCmd(app),
-		newFilesCmd(app),
-		newProvidersCmd(app),
-		newStatsCmd(app),
-		newHealthCmd(app),
-		newVersionCmd(app),
+		newAuthCmd(a),
+		newSandboxCmd(a),
+		newVolumeCmd(a),
+		newExecCmd(a),
+		newRunCmd(a),
+		newFilesCmd(a),
+		newProvidersCmd(a),
+		newStatsCmd(a),
+		newHealthCmd(a),
+		newVersionCmd(a),
 	)
 
 	return cmd
@@ -136,7 +136,7 @@ func NewRootCmd(streams IOStreams) *cobra.Command {
 
 // Execute runs the CLI with args and returns the desired process exit code.
 func Execute(ctx context.Context, args []string, streams IOStreams) int {
-	cmd := NewRootCmd(streams)
+	cmd := newRootCmd(streams)
 	cmd.SetArgs(args)
 
 	err := cmd.ExecuteContext(ctx)
@@ -144,9 +144,9 @@ func Execute(ctx context.Context, args []string, streams IOStreams) int {
 		return 0
 	}
 
-	var exitErr *ExitError
+	var exitErr *exitError
 	if errors.As(err, &exitErr) {
-		return exitErr.Code
+		return exitErr.code
 	}
 
 	renderError(cmd, streams.ErrOut, err)

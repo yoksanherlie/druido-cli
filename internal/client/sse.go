@@ -5,18 +5,18 @@ import (
 	"unicode/utf8"
 )
 
-// SSEEvent is a single Server-Sent Event dispatched on a blank line.
-type SSEEvent struct {
-	Event string
-	Data  string
+// sseEvent is a single Server-Sent Event dispatched on a blank line.
+type sseEvent struct {
+	event string
+	data  string
 }
 
-// SSEParser is an incremental WHATWG text/event-stream parser.
+// sseParser is an incremental WHATWG text/event-stream parser.
 // It safely decodes UTF-8 across arbitrary byte chunk boundaries, handles
 // \n, \r, and \r\n (including \r\n split across chunks), strips a leading
 // UTF-8 BOM, ignores comments, joins multi-line data with \n, and discards
 // unterminated trailing events on EOF.
-type SSEParser struct {
+type sseParser struct {
 	pendingUTF8 []byte
 	buf         strings.Builder
 	sawCR       bool
@@ -26,16 +26,16 @@ type SSEParser struct {
 	hasData     bool
 }
 
-func NewSSEParser() *SSEParser {
-	return &SSEParser{first: true}
+func newSSEParser() *sseParser {
+	return &sseParser{first: true}
 }
 
-// Push feeds a byte chunk and returns any completed events.
-func (p *SSEParser) Push(chunk []byte) []SSEEvent {
+// push feeds a byte chunk and returns any completed events.
+func (p *sseParser) push(chunk []byte) []sseEvent {
 	if len(chunk) == 0 {
 		return nil
 	}
-	text := p.decodeUTF8(chunk, false)
+	text := p.decodeUTF8(chunk)
 	if p.first && len(text) > 0 {
 		text = strings.TrimPrefix(text, "\ufeff")
 		p.first = false
@@ -43,24 +43,7 @@ func (p *SSEParser) Push(chunk []byte) []SSEEvent {
 	return p.consume(text)
 }
 
-// End flushes any remaining incomplete UTF-8 bytes and discards an unterminated trailing event.
-func (p *SSEParser) End() []SSEEvent {
-	var out []SSEEvent
-	if rest := p.decodeUTF8(nil, true); rest != "" {
-		if p.first {
-			rest = strings.TrimPrefix(rest, "\ufeff")
-			p.first = false
-		}
-		out = p.consume(rest)
-	}
-	if p.buf.Len() > 0 {
-		p.processLine(p.buf.String())
-		p.buf.Reset()
-	}
-	return out
-}
-
-func (p *SSEParser) decodeUTF8(chunk []byte, final bool) string {
+func (p *sseParser) decodeUTF8(chunk []byte) string {
 	var raw []byte
 	if len(p.pendingUTF8) > 0 {
 		raw = append(p.pendingUTF8, chunk...)
@@ -82,7 +65,7 @@ func (p *SSEParser) decodeUTF8(chunk []byte, final bool) string {
 		}
 		r, size := utf8.DecodeRune(raw[i:])
 		if r == utf8.RuneError && size == 1 {
-			if !final && !utf8.FullRune(raw[i:]) {
+			if !utf8.FullRune(raw[i:]) {
 				p.pendingUTF8 = append([]byte(nil), raw[i:]...)
 				break
 			}
@@ -96,8 +79,8 @@ func (p *SSEParser) decodeUTF8(chunk []byte, final bool) string {
 	return b.String()
 }
 
-func (p *SSEParser) consume(text string) []SSEEvent {
-	var out []SSEEvent
+func (p *sseParser) consume(text string) []sseEvent {
+	var out []sseEvent
 	if text == "" {
 		return out
 	}
@@ -137,12 +120,12 @@ func (p *SSEParser) consume(text string) []SSEEvent {
 	return out
 }
 
-func (p *SSEParser) processLine(line string) (SSEEvent, bool) {
+func (p *sseParser) processLine(line string) (sseEvent, bool) {
 	if line == "" {
 		return p.dispatch()
 	}
 	if line[0] == ':' {
-		return SSEEvent{}, false
+		return sseEvent{}, false
 	}
 	var field, value string
 	if colon := strings.IndexByte(line, ':'); colon == -1 {
@@ -159,18 +142,18 @@ func (p *SSEParser) processLine(line string) (SSEEvent, bool) {
 		p.dataLines = append(p.dataLines, value)
 		p.hasData = true
 	}
-	return SSEEvent{}, false
+	return sseEvent{}, false
 }
 
-func (p *SSEParser) dispatch() (SSEEvent, bool) {
+func (p *sseParser) dispatch() (sseEvent, bool) {
 	hasData := p.hasData
 	evType := p.eventType
 	if evType == "" {
 		evType = "message"
 	}
-	ev := SSEEvent{
-		Event: evType,
-		Data:  strings.Join(p.dataLines, "\n"),
+	ev := sseEvent{
+		event: evType,
+		data:  strings.Join(p.dataLines, "\n"),
 	}
 	p.eventType = ""
 	p.dataLines = nil
